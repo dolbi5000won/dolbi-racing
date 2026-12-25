@@ -13,6 +13,10 @@ static var cars: Dictionary = {}
 static var selected := "chadol"
 ## 체크포인트 제한 시간 = 개발자 구간 기록 × 이 값.
 static var time_margin := 1.25
+## 비가 오면 노면마다 접지력이 이만큼으로 줄고, 제한 시간은 WET_TIME만큼 늘어난다.
+const WET_GRIP := {"asphalt": 0.80, "dirt": 0.87, "gravel": 0.93, "salt": 0.85, "mud": 0.88}
+const WET_TIME := 1.1
+static var wet := false
 
 static var _common: Dictionary = {}
 
@@ -46,8 +50,18 @@ static func spec() -> Dictionary:
 
 ## 노면과 차의 성격을 합친 접지 계수.
 static func grip(surface: String) -> float:
-	var base: float = surfaces[surface]["grip"] * car["grip_scale"]
+	var base: float = road_grip(surface) * car["grip_scale"]
 	return base if surface == "asphalt" else base * car["loose_grip"]
+
+
+## 차와 상관없는 노면의 접지 계수. 비가 오면 낮아진다.
+static func road_grip(surface: String) -> float:
+	return float(surfaces[surface]["grip"]) * (float(WET_GRIP[surface]) if wet else 1.0)
+
+
+## 체크포인트까지 주는 시간.
+static func time_for(split: float) -> float:
+	return split * time_margin * (WET_TIME if wet else 1.0)
 
 
 ## 에디터에서 실행 중이면 프로젝트 설정 파일에, 배포판이면 사용자 폴더에 저장한다.

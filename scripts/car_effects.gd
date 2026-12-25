@@ -8,6 +8,18 @@ const DUST := {"asphalt": "d9d9d9", "dirt": "d9a565", "gravel": "c2bcae", "salt"
 const DUST_AMOUNT := {"asphalt": 0.0, "dirt": 1.0, "gravel": 0.9, "salt": 0.7, "mud": 0.8}
 
 var car: Vehicle
+
+
+## 노면에서 이는 것의 [색, 양]. 비가 오면 먼지 대신 물보라가 인다.
+static func dust_look(surface: String) -> Array:
+	if Daylight.is_wet():
+		var spray := Color("c3ced6").lerp(Color(str(DUST[surface])), 0.0 if surface == "asphalt" else 0.35)
+		spray *= Daylight.tint().lerp(Color.WHITE, 0.25 if Daylight.is_dark() else 0.0)
+		spray.a = 0.38  # 옅어야 땅에 잘린 자리가 보이지 않는다
+		return [spray, 0.45]
+	return [Color(str(DUST[surface])) * Daylight.tint(), DUST_AMOUNT[surface]]
+
+
 var _dust: Array[GPUParticles3D] = []
 var _marks := MultiMesh.new()
 var _next_mark := 0
@@ -101,13 +113,13 @@ func _physics_process(_dt: float) -> void:
 			_last[i] = Vector3.INF
 			continue
 		dust.global_position = w.contact + w.normal * 0.35
-		var amount: float = DUST_AMOUNT[w.surface] * clampf(speed / 30.0, 0.0, 1.0) * (0.35 + 0.65 * slide)
-		if w.surface == "asphalt":
+		var amount: float = dust_look(w.surface)[1] * clampf(speed / 30.0, 0.0, 1.0) * (0.35 + 0.65 * slide)
+		if w.surface == "asphalt" and not Daylight.is_wet():
 			amount = slide * 0.35 * clampf(speed / 20.0, 0.0, 1.0)
 		dust.amount_ratio = amount
 		if _dust_surface[i] != w.surface:
 			_dust_surface[i] = w.surface
-			(dust.process_material as ParticleProcessMaterial).color = Color(str(DUST[w.surface]))
+			(dust.process_material as ParticleProcessMaterial).color = dust_look(w.surface)[0]
 		_leave_mark(i, w, speed, slide)
 
 

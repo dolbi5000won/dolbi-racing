@@ -8,6 +8,8 @@ const MODE_NAMES := ["챔피언십", "타임어택", "연습", "드라이브"]
 const COURSES := [
 	{"id": "coast", "name": "염전 해안길", "path": "res://config/courses/salt_coast.json", "note": "흙 · 소금 · 아스팔트\n넓은 코너에서 길게 미끄러지기"},
 	{"id": "autumn", "name": "단풍 고갯길", "path": "res://config/courses/autumn_pass.json", "note": "자갈 · 진흙 · 아스팔트\n노면이 바뀌는 곳에서 속도 맞추기"},
+	{"id": "hangang", "name": "한강 도심길", "path": "res://config/courses/hangang_city.json", "note": "아스팔트 · 공사 구간 흙길\n강변 빌딩 사이를 가장 빠르게"},
+	{"id": "jeju", "name": "제주 숲길", "path": "res://config/courses/jeju_forest.json", "note": "흙 · 아스팔트 · 자갈\n유채꽃과 오름 사이의 굽이길"},
 	{"id": "coal", "name": "탄광 산길", "path": "res://config/courses/coal_mountain.json", "note": "자갈 · 좁은 아스팔트\n연속 급코너와 헤어핀"},
 ]
 ## 연습에서만 고를 수 있는 시험장.
@@ -21,6 +23,8 @@ var mode := Mode.CHAMPIONSHIP
 var course := 0
 var car := "chadol"
 var manual := false
+## 하늘(Daylight.NAMES의 열쇠). any면 길마다 다르다.
+var sky := "day"
 var start_place := LAST_PLACE
 var retries := 0
 ## 코스마다 {name, place, time, splits}
@@ -38,6 +42,11 @@ static func find(id: String) -> int:
 	return 0
 
 
+## 이번 길의 하늘.
+func pick_sky() -> String:
+	return Daylight.NAMES.keys().pick_random() if sky == "any" else sky
+
+
 func has_rivals() -> bool:
 	return mode == Mode.CHAMPIONSHIP
 
@@ -53,7 +62,7 @@ func has_next() -> bool:
 	return mode == Mode.CHAMPIONSHIP and results.size() == course + 1 and course + 1 < COURSES.size()
 
 
-## 이번 순위가 다음 코스의 출발 순위가 된다. 드라이브는 세 길을 끝없이 돈다.
+## 이번 순위가 다음 코스의 출발 순위가 된다. 드라이브는 모든 길을 끝없이 돈다.
 func advance() -> void:
 	if mode == Mode.DRIVE:
 		course = (course + 1) % COURSES.size()

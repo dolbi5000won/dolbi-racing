@@ -28,6 +28,11 @@ var _soil := {}  # 갓길 흙
 var _far := {}  # 먼 나무 그림: 구간 -> [[자리, 색, 그림 칸], ...]
 var _plants := {}  # [종류, 변형, 구간] -> [[자리, 색], ...]
 var _rock := Color("8d867a")
+## 비를 피하는 구간 [시작, 끝].
+var roofs: Array = []
+var _shine := {}  # 밤에 스스로 빛나는 등과 반사판
+var _pools := MeshBatch.new()  # 가로등이 길에 비춘 빛
+var _bulbs: Array[Vector3] = []
 
 var _origin := Vector2.ZERO
 var _columns := 0
@@ -36,7 +41,11 @@ var _rows := 0
 
 ## luck_seed는 랜드마크 배치만 정한다. 나머지 풍경은 언제나 같다.
 static func create(parent: Node3D, course: Course, luck_seed: int) -> CourseScenery:
-	var s: CourseScenery = CoastScenery.new() if course.scenery == "coast" else MountainScenery.new()
+	var s: CourseScenery
+	match course.scenery:
+		"coast": s = CoastScenery.new()
+		"hangang": s = CityScenery.new()
+		_: s = MountainScenery.new()
 	s._parent = parent
 	s._course = course
 	s._rng.seed = 20270215
@@ -47,6 +56,8 @@ static func create(parent: Node3D, course: Course, luck_seed: int) -> CourseScen
 	for batch: MeshBatch in s._soil.values():
 		batch.commit(parent, SurfaceArt.ground(s._rock, 0.21))
 	s._commit_plants()
+	if Daylight.is_dark():
+		s._light_up()
 	return s
 
 
@@ -59,6 +70,100 @@ func stops() -> Array:
 
 func _build() -> void:
 	pass
+
+
+## 가로등을 from부터 to까지 양쪽에 번갈아 세운다. 등은 밤에만 켜진다.
+func _lamps(from: float, to: float, step := 42.0) -> void:
+	var side := 1.0
+	var s := from
+	while s < to:
+		var c := _course
+		var at := c.place(s, side * (c.wall_offset + 0.9))
+		if _far_from_road(at.origin, c.wall_offset + 0.4):
+			var b := _batch(_solid, s)
+			var steel := Color("6f777d")
+			b.cone(at.origin + Vector3.DOWN * 0.4, 0.13, 7.6, 7, steel, 0.6)
+			var head := at.translated_local(Vector3(side * 2.2, 7.35, 0))  # 왼쪽 등은 오른쪽으로 뻗는다
+			b.box(at.translated_local(Vector3(side * 1.1, 7.25, 0)), Vector3(2.3, 0.09, 0.09), steel)
+			b.box(head, Vector3(0.9, 0.14, 0.34), steel.darkened(0.2))
+			if Daylight.is_dark():
+				_batch(_shine, s).box(head.translated_local(Vector3(0, -0.09, 0)), Vector3(0.78, 0.05, 0.28), Color("fff0c4"))
+				_bulbs.append(head.origin + Vector3.DOWN * 0.15)
+				_pool(s)
+		side = -side
+		s += step
+
+
+## 길 위에 둥글게 번진 불빛. 도로 굴곡을 따라간다.
+func _pool(distance: float) -> void:
+	var c := _course
+	var middle := c.index_at(distance)
+	var half := int(15.0 / c.spacing)
+	for i in range(middle - half, middle + half):
+		if i < 0 or i >= c.span_count():
+			continue
+		var first := _pools.verts.size()
+		var up := Vector3.UP * 0.035
+		_pools.quad(c.edge(i, c.half_width) + up, c.edge(i, -c.half_width) + up, c.edge(i + 1, -c.half_width) + up, c.edge(i + 1, c.half_width) + up, Color.WHITE)
+		var v0 := (i - middle + half) / (half * 2.0)
+		var v1 := (i + 1 - middle + half) / (half * 2.0)
+		var uv := [Vector2(0.1, v0), Vector2(0.9, v0), Vector2(0.9, v1), Vector2(0.1, v0), Vector2(0.9, v1), Vector2(0.1, v1)]
+		for k in 6:
+			_pools.uvs[first + k] = uv[k]
+
+
+## 밤에만: 방호벽의 반사판, 가로등 불빛, 등 둘레의 빛무리.
+func _light_up() -> void:
+	var c := _course
+	for i in range(0, c.span_count(), 7):
+		for side: float in [-1.0, 1.0]:
+			var outside := c.curvature[i] * side < -1.0 / 105.0
+			_batch(_shine, i * c.spacing).box(c.place(i * c.spacing, side * (c.wall_offset + 0.10)).translated(Vector3.UP * (0.74 if outside else 0.44)),
+				Vector3(0.05, 0.10, 0.12), Color("ff5a3c") if outside else Color("ffd98a"))
+	var bright := MeshBatch.paint(true)
+	for batch: MeshBatch in _shine.values():
+		batch.commit(_parent, bright)
+	for child in _parent.get_children():  # 표지판 글자는 전조등을 받은 만큼만 밝다
+		if child is Label3D:
+			child.modulate = child.modulate * Color(0.55, 0.56, 0.60)
+	if _bulbs.is_empty():
+		return
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	soft.gradient = Gradient.new()
+	soft.gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	soft.gradient.colors = PackedColorArray([Color.WHITE, Color(0.36, 0.36, 0.36), Color.BLACK])
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glow.disable_fog = true
+	glow.albedo_texture = soft
+	# 젖은 길에서는 옅게 비춘다. 짙으면 아스팔트가 흙길처럼 보인다.
+	glow.albedo_color = Color("ffdca6") * (0.17 if Daylight.is_wet() else 0.32)
+	_pools.commit(_parent, glow)
+	var halo := glow.duplicate() as StandardMaterial3D
+	halo.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	halo.albedo_color = Color("ffd08a") * 0.75
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.6, 2.6)
+	quad.material = halo
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = quad
+	many.instance_count = _bulbs.size()
+	for i in _bulbs.size():
+		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, _bulbs[i]))
+	_stand(many)
+
+
+## 밤에 조명을 비추는 명소. draw는 묶음과 자리를 받아 그린다.
+func _floodlit(b: MeshBatch, draw: Callable) -> void:
+	b.finish = Vector2(2, 0)
+	draw.call()
+	b.finish = Vector2.ZERO
 
 
 ## 격자 칸의 땅 높이.

@@ -1,0 +1,46 @@
+{
+	"id": "hangang",
+	"name": "한강 도심길",
+	"closed": false,
+	"scenery": "hangang",
+	"half_width": 6.0,
+	"wall_offset": 9.0,
+	"start": 130,
+	"finish": 2462,
+	"checkpoints": [
+		666,
+		1249,
+		1856
+	],
+	"dev_splits": [
+		17.1,
+		18.4,
+		18.7,
+		16.6
+	],
+	"segments": [
+		{"type": "straight", "length": 230, "surface": "asphalt"},
+		{"type": "arc", "radius": 110, "turn_left_deg": 45, "surface": "asphalt"},
+		{"type": "straight", "length": 110, "surface": "asphalt", "rise": 3},
+		{"type": "arc", "radius": 75, "turn_left_deg": -80, "surface": "asphalt"},
+		{"type": "straight", "length": 130, "surface": "asphalt", "rise": -3},
+		{"type": "arc", "radius": 60, "turn_left_deg": 70, "surface": "asphalt"},
+		{"type": "straight", "length": 90, "surface": "dirt"},
+		{"type": "arc", "radius": 90, "turn_left_deg": -60, "surface": "dirt"},
+		{"type": "straight", "length": 120, "surface": "asphalt"},
+		{"type": "arc", "radius": 55, "turn_left_deg": 85, "surface": "asphalt"},
+		{"type": "straight", "length": 110, "surface": "asphalt", "rise": 4},
+		{"type": "arc", "radius": 80, "turn_left_deg": -75, "surface": "asphalt"},
+		{"type": "straight", "length": 150, "surface": "asphalt", "rise": -4},
+		{"type": "arc", "radius": 95, "turn_left_deg": 50, "surface": "asphalt"},
+		{"type": "straight", "length": 80, "surface": "dirt"},
+		{"type": "arc", "radius": 50, "turn_left_deg": -90, "surface": "dirt"},
+		{"type": "straight", "length": 140, "surface": "asphalt"},
+		{"type": "arc", "radius": 70, "turn_left_deg": 75, "surface": "asphalt"},
+		{"type": "straight", "length": 110, "surface": "asphalt", "rise": 2},
+		{"type": "arc", "radius": 100, "turn_left_deg": -40, "surface": "asphalt"},
+		{"type": "straight", "length": 130, "surface": "asphalt", "rise": -2},
+		{"type": "arc", "radius": 85, "turn_left_deg": 40, "surface": "asphalt"},
+		{"type": "straight", "length": 260, "surface": "asphalt"}
+	]
+}

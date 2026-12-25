@@ -52,7 +52,7 @@ func start() -> void:
 	elapsed = 0.0
 	_split_start = 0.0
 	splits.clear()
-	time_left = course.dev_splits[0] * Tuning.time_margin
+	time_left = Tuning.time_for(course.dev_splits[0])
 	_farthest = course.start_distance
 	_stalled = 0.0
 	_walls = 0
@@ -139,7 +139,7 @@ func _pass_gate() -> void:
 	if splits.size() >= gates().size():
 		_end(Phase.FINISHED)
 		return
-	var bonus := course.dev_splits[splits.size()] * Tuning.time_margin
+	var bonus := Tuning.time_for(course.dev_splits[splits.size()])
 	time_left += bonus
 	checkpoint_passed.emit(splits.size() - 1, bonus if timed else 0.0)
 

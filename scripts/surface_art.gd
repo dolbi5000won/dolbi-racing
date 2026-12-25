@@ -20,6 +20,8 @@ static func texture(id: String) -> Texture2D:
 
 ## 도로용 재질. u는 도로를 가로지르고 v는 길이 방향으로 12m마다 반복한다.
 static func road(surface: String) -> Material:
+	if Daylight.is_wet():
+		return _wet_road(surface)
 	var id := "road_" + surface
 	if not _materials.has(id):
 		var m := StandardMaterial3D.new()
@@ -32,6 +34,37 @@ static func road(surface: String) -> Material:
 	return _materials[id]
 
 
+## 비에 젖은 도로. 물이 고인 자리에 하늘과 전조등이 비친다.
+static func _wet_road(surface: String) -> Material:
+	var id := "wet_" + surface
+	if not _materials.has(id):
+		var m := ShaderMaterial.new()
+		m.shader = _shader("wet_road", "render_mode cull_disabled;
+uniform sampler2D pattern : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform vec3 above : source_color;
+uniform float pools;
+varying vec3 world;
+void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float low = texture(grain, world.xz * 0.045).g * 0.7 + texture(grain, world.zx * 0.16).r * 0.3;
+	float pool = smoothstep(0.62 - pools, 0.74 - pools, low);
+	vec2 drop = texture(grain, world.xz * 0.9 + vec2(TIME * 0.7, -TIME * 0.5)).rb - 0.5;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(drop.x, 0.0, drop.y, 0.0)).xyz * mix(0.10, 0.05, pool));
+	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	ALBEDO = texture(pattern, UV).rgb * mix(0.62, 0.42, pool);
+	EMISSION = above * glance * mix(0.22, 0.75, pool);
+	ROUGHNESS = mix(0.55, 0.16, pool);
+	SPECULAR = 0.6;
+}")
+		m.set_shader_parameter("pattern", texture("road_" + surface))
+		m.set_shader_parameter("grain", texture("grain"))
+		m.set_shader_parameter("pools", {"asphalt": 0.06, "mud": 0.14, "salt": 0.10}.get(surface, 0.0))
+		_materials[id] = m
+	(_materials[id] as ShaderMaterial).set_shader_parameter("above", Color(str(Daylight.look("")["horizon"])))
+	return _materials[id]
+
+
 ## 땅과 산비탈. 정점 색에 풀 무늬를 입히고, 가파른 곳은 rock 색의 바위로 바꾼다.
 static func ground(rock: Color, scale := 0.13) -> Material:
 	var m := ShaderMaterial.new()
@@ -39,6 +72,7 @@ static func ground(rock: Color, scale := 0.13) -> Material:
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 rock : source_color;
 uniform float scale;
+global uniform float wet;
 varying vec3 world;
 varying vec3 slope;
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; slope = abs(NORMAL); }
@@ -49,7 +83,7 @@ void fragment() {
 	float band = texture(grain, vec2((world.x + world.z) * scale * 0.18, world.y * scale * 0.9)).r;
 	vec3 stone = rock * mix(0.55, 1.35, band) * mix(0.75, 1.2, wide.r);
 	float steep = smoothstep(0.80, 0.66, slope.y + (near.g - 0.5) * 0.22);
-	ALBEDO = mix(grass, stone, steep);
+	ALBEDO = mix(grass, stone, steep) * (1.0 - 0.25 * wet);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }")
@@ -60,19 +94,37 @@ void fragment() {
 
 
 ## 건물과 소품. 단색 면에 때와 알갱이를 입혀 플라스틱처럼 보이지 않게 한다.
+## 면의 uv.x(MeshBatch.finish): 1은 밤에 드문드문 불이 켜지는 창문, 2는 밤에 조명을 비추는 명소.
 static func solid() -> Material:
 	if not _materials.has("solid"):
 		var m := ShaderMaterial.new()
 		m.shader = _shader("solid", "render_mode cull_disabled;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+global uniform float night;
+global uniform float wet;
 varying vec3 at;
 varying vec3 facing;
-void vertex() { at = VERTEX; facing = abs(NORMAL); }
+varying float kind;
+void vertex() { at = VERTEX; facing = abs(NORMAL); kind = UV.x; }
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
 void fragment() {
 	vec2 uv = facing.y > max(facing.x, facing.z) ? at.xz : (facing.x > facing.z ? at.zy : at.xy);
 	vec3 small = texture(grain, uv * 0.31).rgb;
 	float wide = texture(grain, uv * vec2(0.052, 0.027)).g;
-	ALBEDO = COLOR.rgb * mix(0.74, 1.20, small.r) * mix(0.78, 1.20, wide);
+	ALBEDO = COLOR.rgb * mix(0.74, 1.20, small.r) * mix(0.78, 1.20, wide) * (1.0 - 0.18 * wet);
+	if (night > 0.5 && kind > 0.5) {
+		if (kind < 1.5) {
+			vec2 room = floor(vec2(at.x + at.z, at.y) / vec2(2.3, 2.9));
+			float roll = hash(room);
+			EMISSION = mix(vec3(1.0, 0.72, 0.36), vec3(0.80, 0.90, 1.0), step(0.86, fract(roll * 17.0))) * step(0.42, roll) * mix(0.45, 1.0, fract(roll * 7.0));
+		} else {
+			EMISSION = COLOR.rgb * vec3(1.0, 0.80, 0.52) * mix(0.60, 0.95, small.g);
+		}
+	}
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.12;
 }")
@@ -89,6 +141,8 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 deep : source_color;
 uniform vec3 shallow : source_color;
 uniform vec3 sun;
+global uniform vec3 mood;
+global uniform float wet;
 varying vec3 world;
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -106,7 +160,8 @@ void fragment() {
 	vec3 body = mix(shallow, deep, clamp(far / 420.0 + a.x * 0.4 - 0.2, 0.0, 1.0));
 	float glint = pow(max(dot(r, sun), 0.0), 220.0);
 	float crest = smoothstep(0.64, 0.74, a.x * 0.5 + b.x * 0.5) * (1.0 - clamp(far / 320.0, 0.0, 1.0));
-	ALBEDO = mix(body, sky, clamp(glance * 0.85 + 0.06, 0.0, 0.8)) + vec3(1.0, 0.93, 0.78) * glint * 0.8 + vec3(0.30) * crest;
+	ALBEDO = mix(body, sky, clamp(glance * 0.85 + 0.06, 0.0, 0.8)) + vec3(1.0, 0.93, 0.78) * glint * 0.8 * (1.0 - wet) + vec3(0.30) * crest;
+	ALBEDO *= mix(mood, vec3(1.0), glint * 0.35 * (1.0 - wet));
 }")
 	m.set_shader_parameter("grain", texture("grain"))
 	m.set_shader_parameter("deep", deep)
@@ -123,6 +178,7 @@ static func far_tree_quad() -> Mesh:
 	m.shader = _shader("far_tree", "render_mode unshaded, cull_disabled, shadows_disabled, world_vertex_coords;
 uniform sampler2D trees : filter_linear_mipmap;
 uniform vec2 cells;
+global uniform vec3 mood;
 varying vec2 at;
 void vertex() {
 	float size = length(MODEL_MATRIX[1].xyz);
@@ -134,7 +190,7 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(trees, at);
 	if (c.a < 0.35) discard;
-	ALBEDO = c.rgb * COLOR.rgb;
+	ALBEDO = c.rgb * COLOR.rgb * mood;
 }")
 	m.set_shader_parameter("trees", texture("trees"))
 	m.set_shader_parameter("cells", Vector2(TREES.size(), Flora.VARIANTS))

@@ -1,0 +1,48 @@
+{
+	"id": "jeju",
+	"name": "제주 숲길",
+	"closed": false,
+	"scenery": "jeju",
+	"half_width": 5.5,
+	"wall_offset": 8.5,
+	"start": 130,
+	"finish": 2491,
+	"checkpoints": [
+		673,
+		1263,
+		1877
+	],
+	"dev_splits": [
+		20.8,
+		20.5,
+		22.0,
+		19.3
+	],
+	"segments": [
+		{"type": "straight", "length": 235, "surface": "asphalt"},
+		{"type": "arc", "radius": 85, "turn_left_deg": -60, "surface": "asphalt"},
+		{"type": "straight", "length": 80, "surface": "dirt", "rise": 2},
+		{"type": "arc", "radius": 60, "turn_left_deg": 95, "surface": "dirt", "rise": 2},
+		{"type": "straight", "length": 110, "surface": "dirt", "rise": 3},
+		{"type": "arc", "radius": 50, "turn_left_deg": -105, "surface": "gravel", "rise": 1},
+		{"type": "straight", "length": 90, "surface": "gravel", "rise": 3},
+		{"type": "arc", "radius": 90, "turn_left_deg": 60, "surface": "dirt"},
+		{"type": "straight", "length": 100, "surface": "asphalt", "rise": 4},
+		{"type": "arc", "radius": 48, "turn_left_deg": 95, "surface": "asphalt"},
+		{"type": "straight", "length": 90, "surface": "dirt", "rise": -1},
+		{"type": "arc", "radius": 75, "turn_left_deg": -70, "surface": "dirt"},
+		{"type": "straight", "length": 130, "surface": "dirt", "rise": -2},
+		{"type": "arc", "radius": 45, "turn_left_deg": -100, "surface": "gravel"},
+		{"type": "straight", "length": 80, "surface": "gravel", "rise": -3},
+		{"type": "arc", "radius": 70, "turn_left_deg": 85, "surface": "dirt", "rise": -2},
+		{"type": "straight", "length": 110, "surface": "asphalt", "rise": -4},
+		{"type": "arc", "radius": 60, "turn_left_deg": 70, "surface": "asphalt"},
+		{"type": "straight", "length": 80, "surface": "dirt"},
+		{"type": "arc", "radius": 80, "turn_left_deg": -65, "surface": "dirt"},
+		{"type": "straight", "length": 90, "surface": "gravel", "rise": -2},
+		{"type": "arc", "radius": 52, "turn_left_deg": -80, "surface": "dirt"},
+		{"type": "straight", "length": 110, "surface": "asphalt"},
+		{"type": "arc", "radius": 95, "turn_left_deg": 55, "surface": "asphalt"},
+		{"type": "straight", "length": 255, "surface": "asphalt"}
+	]
+}

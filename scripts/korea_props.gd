@@ -21,7 +21,7 @@ static func hanok(b: MeshBatch, at: Transform3D, size: Vector3) -> void:
 		_box(b, at, Vector3(x, 0.4 + size.y / 2.0, size.z / 2.0 + 0.02), Vector3(0.24, size.y, 0.2), WOOD)
 	for i in bays:
 		var x := lerpf(-size.x / 2.0, size.x / 2.0, (i + 0.5) / bays)
-		_box(b, at, Vector3(x, 1.45, size.z / 2.0 + 0.03), Vector3(1.5, 1.7, 0.08), Color("e9dfbf"))
+		_window(b, at, Vector3(x, 1.45, size.z / 2.0 + 0.03), Vector3(1.5, 1.7, 0.08), Color("e9dfbf"))
 		_box(b, at, Vector3(x, 1.45, size.z / 2.0 + 0.08), Vector3(0.07, 1.7, 0.06), WOOD)
 		_box(b, at, Vector3(x, 1.45, size.z / 2.0 + 0.08), Vector3(1.5, 0.07, 0.06), WOOD)
 	_box(b, at, Vector3(0, 0.4 + size.y - 0.1, size.z / 2.0 + 0.04), Vector3(size.x, 0.22, 0.2), WOOD)
@@ -78,7 +78,7 @@ static func village_house(b: MeshBatch, at: Transform3D, size: Vector3, roof: Co
 	_box(b, at, Vector3(-size.x * 0.2, 1.1, face + 0.03), Vector3(1.5, 2.2, 0.1), Color("d9dcdc"))
 	for k: float in [-0.35, 0.35]:
 		_box(b, at, Vector3(-size.x * 0.2 + k, 1.1, face + 0.07), Vector3(0.6, 2.0, 0.08), Color("3f6f8c"))
-		_box(b, at, Vector3(size.x * 0.24 + k * 1.2, 1.5, face + 0.07), Vector3(0.74, 0.92, 0.08), Color("4d7185"))
+		_window(b, at, Vector3(size.x * 0.24 + k * 1.2, 1.5, face + 0.07), Vector3(0.74, 0.92, 0.08), Color("4d7185"))
 	_box(b, at, Vector3(size.x * 0.24, 1.5, face + 0.03), Vector3(1.75, 1.1, 0.1), Color("e4e6e4"))
 	_box(b, at, Vector3(-size.x * 0.2, 0.12, face + 0.6), Vector3(1.9, 0.24, 1.0), STONE)
 	for side: float in [-1.0, 1.0]:
@@ -250,3 +250,34 @@ static func round_hill(b: MeshBatch, foot: Vector3, radius: Vector2, height: flo
 
 static func _box(b: MeshBatch, at: Transform3D, center: Vector3, size: Vector3, color: Color) -> void:
 	b.box(at.translated_local(center), size, color)
+
+
+## 밤에 불이 켜지는 창문.
+static func _window(b: MeshBatch, at: Transform3D, center: Vector3, size: Vector3, color: Color) -> void:
+	var before := b.finish
+	b.finish = Vector2(1, 0)
+	b.box(at.translated_local(center), size, color)
+	b.finish = before
+
+
+## 도심의 빌딩. 앞과 옆에 층마다 유리창이 있고, 낮은 층에는 간판이 붙는다.
+static func office(b: MeshBatch, at: Transform3D, size: Vector2, floors: int, tone: Color, sign: Color) -> void:
+	var tall := floors * 3.4 + 0.8
+	var x := size.x / 2.0
+	var z := size.y / 2.0
+	_box(b, at, Vector3(0, tall / 2.0 - 1.0, 0), Vector3(size.x, tall + 2.0, size.y), tone)
+	_box(b, at, Vector3(0, tall + 0.35, 0), Vector3(size.x + 0.4, 0.7, size.y + 0.4), tone.darkened(0.15))
+	_box(b, at, Vector3(-x * 0.4, tall + 1.8, -z * 0.2), Vector3(size.x * 0.3, 2.4, size.y * 0.35), tone.darkened(0.25))
+	var glass := Color("4f6c80").lerp(tone, 0.15)
+	b.finish = Vector2(1, 0)
+	for i in floors:
+		var y0 := i * 3.4 + 1.1
+		var y1 := y0 + 2.1
+		b.quad(at * Vector3(-x + 0.7, y0, z + 0.04), at * Vector3(x - 0.7, y0, z + 0.04), at * Vector3(x - 0.7, y1, z + 0.04), at * Vector3(-x + 0.7, y1, z + 0.04), glass)
+		for side: float in [-1.0, 1.0]:
+			var w := side * (x + 0.04)
+			b.quad(at * Vector3(w, y0, -z + 0.7), at * Vector3(w, y0, z - 0.7), at * Vector3(w, y1, z - 0.7), at * Vector3(w, y1, -z + 0.7), glass.darkened(0.08))
+	b.finish = Vector2(2, 0)
+	_box(b, at, Vector3(0, 3.6, z + 0.25), Vector3(size.x * 0.82, 0.8, 0.3), sign)
+	_box(b, at, Vector3(x - 0.8, 8.0 if floors > 3 else 5.6, z + 0.6), Vector3(0.3, 4.2 if floors > 3 else 2.4, 0.9), sign.lightened(0.25))
+	b.finish = Vector2.ZERO

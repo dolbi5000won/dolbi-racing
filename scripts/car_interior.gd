@@ -32,6 +32,7 @@ var _wheel: MeshInstance3D
 var _speed: MeshInstance3D
 var _revs: MeshInstance3D
 var _wheel_at: Transform3D
+var glass := Windshield.new()
 
 
 ## 운전자의 눈 위치.
@@ -47,6 +48,9 @@ func _ready() -> void:
 	_speed = _part(_cached("needle", _needle))
 	_revs = _part(_cached("needle", _needle))
 	_wheel_at = _wheel_place(style)
+	glass.paint = paint
+	glass.style = style
+	add_child(glass)
 	_physics_process(0.0)
 
 

@@ -160,8 +160,8 @@ func _place(r: Rival) -> void:
 
 func _raise_dust(r: Rival) -> void:
 	var surface := course.surfaces[course.index_at(r.distance)]
-	r.dust.emitting = surface != "asphalt" and r.speed > 8.0 and absf(r.distance - player.x) < 130.0
+	r.dust.emitting = (surface != "asphalt" or Daylight.is_wet()) and r.speed > 8.0 and absf(r.distance - player.x) < 130.0
 	if surface != r.dust_surface:
 		r.dust_surface = surface
-		r.dust.amount_ratio = CarEffects.DUST_AMOUNT[surface]
-		(r.dust.process_material as ParticleProcessMaterial).color = Color(str(CarEffects.DUST[surface]))
+		r.dust.amount_ratio = CarEffects.dust_look(surface)[1]
+		(r.dust.process_material as ParticleProcessMaterial).color = CarEffects.dust_look(surface)[0]

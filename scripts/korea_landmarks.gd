@@ -172,15 +172,16 @@ static func independence_gate(b: MeshBatch, at: Transform3D) -> void:
 ## 돌하르방 한 쌍: 벙거지, 퉁방울눈, 주먹코, 배에 얹은 두 손.
 static func dolhareubang(b: MeshBatch, at: Transform3D) -> void:
 	var basalt := Color("5b5a5c")
+	var size := at.basis.x.length()
 	for side: float in [-1.0, 1.0]:
 		var me := at.translated_local(Vector3(side * 4.2, 0, 0))
 		var o := me.origin
-		b.cone(o, 2.4, 0.9, 8, basalt.darkened(0.2), 0.95)
-		b.cone(o + Vector3.UP * 0.9, 1.75, 4.2, 12, basalt, 0.93)
-		b.cone(o + Vector3.UP * 5.1, 1.45, 2.7, 12, basalt.lightened(0.05), 0.95)
-		b.cone(o + Vector3.UP * 7.5, 1.95, 0.45, 12, basalt.darkened(0.1), 0.85)
-		b.cone(o + Vector3.UP * 7.95, 1.45, 1.3, 12, basalt, 0.6)
-		b.cone(o + Vector3.UP * 9.25, 0.87, 0.35, 12, basalt.lightened(0.05))
+		# [높이, 반지름, 두께, 각, 색, 위로 좁아지는 비율]. 원뿔은 at의 크기를 따르지 않으므로 곱해 준다.
+		for part: Array in [[0.0, 2.4, 0.9, 8, basalt.darkened(0.2), 0.95], [0.9, 1.75, 4.2, 12, basalt, 0.93],
+				[5.1, 1.45, 2.7, 12, basalt.lightened(0.05), 0.95], [7.5, 1.95, 0.45, 12, basalt.darkened(0.1), 0.85],
+				[7.95, 1.45, 1.3, 12, basalt, 0.6]]:
+			b.cone(o + Vector3.UP * part[0] * size, part[1] * size, part[2] * size, part[3], part[4], part[5])
+		b.cone(o + Vector3.UP * 9.25 * size, 0.87 * size, 0.35 * size, 12, basalt.lightened(0.05))
 		for x: float in [-1.0, 1.0]:
 			_box(b, me, Vector3(x * 0.6, 6.7, 1.3), Vector3(0.7, 0.6, 0.5), basalt.lightened(0.18))
 			_box(b, me, Vector3(x * 0.6, 6.7, 1.58), Vector3(0.3, 0.3, 0.1), DARK)
@@ -263,7 +264,7 @@ static func apartment(b: MeshBatch, at: Transform3D, floors: int, stripe: Color)
 	var h := floors * 2.9
 	_box(b, at, Vector3(0, h / 2.0, 0), Vector3(30.0, h, 10.0), Color("d3d0c6"))
 	for i in floors:
-		_box(b, at, Vector3(0, i * 2.9 + 1.7, 5.02), Vector3(27.5, 1.35, 0.1), Color("5d7688"))
+		KoreaProps._window(b, at, Vector3(0, i * 2.9 + 1.7, 5.02), Vector3(27.5, 1.35, 0.1), Color("5d7688"))
 	for x: float in [-1.0, 1.0]:
 		_box(b, at, Vector3(x * 15.02, h * 0.5, 0), Vector3(0.1, h, 3.4), stripe)
 		_box(b, at, Vector3(x * 7.0, h + 1.4, 0), Vector3(4.0, 2.8, 4.5), Color("bdb9ae"))
@@ -272,10 +273,12 @@ static func apartment(b: MeshBatch, at: Transform3D, floors: int, stripe: Color)
 
 ## 63빌딩: 금빛 유리로 덮이고 위로 갈수록 살짝 좁아진다.
 static func building_63(b: MeshBatch, at: Transform3D) -> void:
+	b.finish = Vector2(2, 0)
 	for i in 21:
 		var w := 26.0 - absf(i - 6) * 0.32
 		_box(b, at, Vector3(0, i * 5.0 + 2.5, 0), Vector3(w, 5.0, 15.0 - i * 0.2), Color("c79a4b") if i % 2 else Color("a87b38"))
 	_box(b, at, Vector3(0, 107.0, 0), Vector3(12.0, 4.0, 7.0), Color("8a6a3a"))
+	b.finish = Vector2.ZERO
 
 
 ## 롯데월드타워: 붓끝처럼 매끈하게 가늘어지고 꼭대기가 두 갈래로 갈라진다.

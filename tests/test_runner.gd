@@ -14,12 +14,15 @@ func _ready() -> void:
 	SaveData.enabled = false
 	Tuning.load_all(false)
 	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
-		"race_coast": _suite_race.bind(0, 70.0), "race_autumn": _suite_race.bind(1, 80.0), "race_coal": _suite_race.bind(2, 90.0),
-		"cars": _suite_cars, "gearbox": _suite_gearbox,
-		"chaos_coast": _suite_chaos.bind(0), "chaos_autumn": _suite_chaos.bind(1), "chaos_coal": _suite_chaos.bind(2),
-		"robust": _suite_robust, "drive": _suite_drive,
-		"drive_coast": _suite_drive_road.bind(0), "drive_autumn": _suite_drive_road.bind(1), "drive_coal": _suite_drive_road.bind(2),
-		"novice_coast": _suite_novice.bind(0), "novice_autumn": _suite_novice.bind(1), "novice_coal": _suite_novice.bind(2)}
+		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky}
+	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 75.0, "jeju": 80.0, "coal": 90.0}
+	for i in Session.COURSES.size():
+		var id: String = Session.COURSES[i]["id"]
+		suites["race_" + id] = _suite_race.bind(i, targets[id])
+		suites["chaos_" + id] = _suite_chaos.bind(i)
+		suites["novice_" + id] = _suite_novice.bind(i)
+		suites["drive_" + id] = _suite_drive_road.bind(i, "day")
+		suites["rain_" + id] = _suite_drive_road.bind(i, "rain")
 	var wanted := OS.get_cmdline_user_args()
 	for suite in suites:
 		if wanted.is_empty() or suite in wanted:
@@ -101,16 +104,17 @@ func _suite_input() -> void:
 	game.free()
 
 
-func _start(game: Node3D, mode: Session.Mode, course: int, car := "chadol", manual := false) -> void:
+func _start(game: Node3D, mode: Session.Mode, course: int, car := "chadol", manual := false, sky := "day") -> void:
 	var session := Session.new()
 	session.mode = mode
 	session.course = course
 	session.car = car
 	session.manual = manual
+	session.sky = sky
 	game.start_session(session)
 
 
-## 메뉴에서 시작해 세 코스를 거쳐 최종 결과까지. 주행은 관문을 바로 통과시켜 건너뛴다.
+## 메뉴에서 시작해 모든 코스를 거쳐 최종 결과까지. 주행은 관문을 바로 통과시켜 건너뛴다.
 func _suite_flow() -> void:
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
@@ -119,11 +123,12 @@ func _suite_flow() -> void:
 	_press(game, "챔피언십")
 	_press(game, "날치")
 	_press(game, "수동")
+	_press(game, "맑은 낮")
 	await _run(0.2)
 	_check("챔피언십: 고른 차와 변속으로 1코스 출발", game._race.course.id == "coast" and Tuning.selected == "nalchi"
 		and game._car.manual and game._race.position == 15)
-	var places: Array[int] = [9, 4, 2]
-	for i in 3:
+	var places: Array[int] = [9, 7, 5, 4, 2]
+	for i in 5:
 		while game._race.phase == Race.Phase.COUNTDOWN:
 			await get_tree().physics_frame
 		var expected: int = 15 if i == 0 else places[i - 1]
@@ -133,7 +138,7 @@ func _suite_flow() -> void:
 			game._race._pass_gate()
 		await _run(Session.COURSES.size() * 0.5 + 0.2)
 		_check("챔피언십: %d코스 결과 화면" % (i + 1), game._menu.visible, _titles(game))
-		if i < 2:
+		if i < 4:
 			_press(game, "다음 코스: " + Session.COURSES[i + 1]["name"])
 			await _run(0.1)
 	_press(game, "최종 결과")
@@ -480,6 +485,7 @@ func _suite_robust() -> void:
 		_press(game, "염전 해안길")
 		_press(game, "차돌")
 		_press(game, "자동")
+		_press(game, "맑은 낮")
 		await _run(0.2)
 		_check("깨진 저장 파일에도 출발: %s" % text.left(24), game._race != null and game._race.phase == Race.Phase.COUNTDOWN and SaveData.best.is_empty())
 		game.free()
@@ -500,7 +506,7 @@ func _suite_robust() -> void:
 	SaveData.settings["fullscreen"] = false
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
-	_start(game, Session.Mode.CHAMPIONSHIP, 2)
+	_start(game, Session.Mode.CHAMPIONSHIP, Session.find("coal"))
 	await _run(2.5)
 	var kept := Array(DirAccess.get_files_at(SaveData.root)).filter(func(f: String) -> bool: return f.begins_with("laps_old"))
 	_check("옛 주행 기록은 이름을 바꿔 보관", kept.size() == 1)
@@ -584,6 +590,7 @@ func _suite_drive() -> void:
 	_press(game, "드라이브")
 	_press(game, "염전 해안길")
 	_press(game, "소담")
+	_press(game, "맑은 낮")
 	await _run(0.3)
 	_check("드라이브: 차를 고르면 신호 없이 바로 출발", game._race.can_drive() and not game._race.timed and game._race.rivals.list.is_empty() and Tuning.selected == "sodam")
 	_check("드라이브: 자동 변속이고, 저장한 변속 설정은 그대로", not game._car.manual and SaveData.settings["manual"])
@@ -633,11 +640,11 @@ func _suite_drive() -> void:
 
 
 ## 자동 운전으로 길 하나를 끝까지. 다음 길로 저절로 이어져야 한다.
-func _suite_drive_road(course: int) -> void:
-	var label: String = Session.COURSES[course]["name"]
+func _suite_drive_road(course: int, sky: String) -> void:
+	var label: String = "%s %s" % [Session.COURSES[course]["name"], Daylight.NAMES[sky]]
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
-	_start(game, Session.Mode.DRIVE, course, "nalchi")
+	_start(game, Session.Mode.DRIVE, course, "nalchi", false, sky)
 	await _run(0.2)
 	for node in game._world.get_children():
 		if node is PlayerInput:
@@ -671,7 +678,7 @@ func _suite_drive_road(course: int) -> void:
 	_check("%s 드라이브: 쏠림과 미끄러짐이 작음" % label, pull < 11.0 and slid < deg_to_rad(10.0), "%.1fm/s², %.1f도" % [pull, rad_to_deg(slid)])
 	_check("%s 드라이브: 지나는 명소를 모두 알려 줌" % label, names.size() >= game._scenery.stops().size(), "%s" % [names.keys()])
 	await _run(DriveHud.FADE + 0.6)
-	_check("%s 드라이브: 다음 길로 저절로 이어짐" % label, game._race.course.id == Session.COURSES[(course + 1) % 3]["id"] and game._race.can_drive() and game._car.linear_velocity.length() < 3.0)
+	_check("%s 드라이브: 다음 길로 저절로 이어짐" % label, game._race.course.id == Session.COURSES[(course + 1) % Session.COURSES.size()]["id"] and game._race.can_drive() and game._car.linear_velocity.length() < 3.0)
 	game.free()
 	# 반응이 늦고 가끔 엉뚱하게 꺾는 사람
 	var calm := _race_world(course)
@@ -693,6 +700,49 @@ func _suite_drive_road(course: int) -> void:
 		await get_tree().physics_frame
 		ticks += 1
 	_check("%s 드라이브: 서툴러도 벽에 거의 닿지 않고 끝까지" % label, calm.phase == Race.Phase.FINISHED and hits[1] <= 3 and calm._rescues == 0, "%.0f초, 벽 %d회, 실수 간격 %.0f초" % [ticks / float(TICKS), hits[1], n.mistake_every])
+
+
+## 비가 오면 미끄럽고 시간을 더 준다. 하늘마다 켜지는 것이 다르고, 맑은 날로 돌아오면 모두 원래대로다.
+func _suite_sky() -> void:
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	await _run(0.1)
+	var grips := {}
+	var times := {}
+	for sky: String in Daylight.NAMES:
+		_start(game, Session.Mode.TIME_ATTACK, Session.find("coal"), "chadol", false, sky)
+		await _run(0.2)
+		grips[sky] = Tuning.grip("asphalt")
+		times[sky] = Tuning.time_for(10.0)
+		var beams: int = game._car.find_children("*", "SpotLight3D", true, false).size()
+		_check("%s: 전조등과 비" % Daylight.NAMES[sky], (beams == 1) == Daylight.is_dark() and (game._world.find_children("*", "MultiMeshInstance3D", true, false).any(func(n: Node) -> bool: return n.get_parent() is Weather)) == Daylight.is_wet())
+	_check("비 오는 날에만 미끄럽고 제한 시간이 늘어남", grips["rain"] < grips["day"] and grips["night"] == grips["day"] and times["rain_night"] > times["day"], "접지 %.2f → %.2f" % [grips["day"], grips["rain"]])
+	var weather: Weather = game._world.get_children().filter(func(n: Node) -> bool: return n is Weather)[0]
+	var tunnel: Array = weather.roofs[0]
+	var outside := weather.covered()
+	game._car.respawn(game._race.course.place((tunnel[0] + tunnel[1]) / 2.0, 0.0).translated(Vector3.UP))
+	weather._index = -1
+	SaveData.best.clear()
+	SaveData.submit_time(SaveData.record_id("coal"), 99.0, [], "maru", [])
+	_check("빗길 기록은 맑은 날과 따로", SaveData.best.has("coal_rain") and not SaveData.best.has("coal"))
+	SaveData.best.clear()
+	_check("터널 안에서는 비를 피함", not outside and weather.covered())
+	var heard := {}
+	for id: String in Music.TITLES:
+		heard[id] = ResourceLoader.exists(Music.FOLDER % id)
+	_check("음악: 곡이 모두 있고 길마다 다름", heard.values().all(func(ok: bool) -> bool: return ok) and Session.COURSES.all(func(c: Dictionary) -> bool: return Music.for_road(c["id"], false) == c["id"]))
+	_start(game, Session.Mode.DRIVE, 0)
+	await _run(0.2)
+	var first: String = game._music.now
+	while game._music.now != "":
+		game._music.next()
+	_start(game, Session.Mode.DRIVE, 1)
+	await _run(0.2)
+	_check("음악: 달리며 끈 것은 다음 길에서도 그대로", first == "drive_day" and game._music.now == "")
+	game.open_menu()
+	await _run(0.1)
+	_check("메뉴로 돌아오면 맑은 낮", Daylight.sky == "day" and not Tuning.wet and Tuning.grip("asphalt") == grips["day"] and game._music.now == "menu")
+	game.free()
 
 
 func _suite_laps() -> void:

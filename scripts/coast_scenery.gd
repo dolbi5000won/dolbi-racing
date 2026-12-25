@@ -23,6 +23,8 @@ const TOWER_SPOTS: Array[float] = [330.0, 650.0, 900.0, 1240.0, 1420.0, 1800.0, 
 const SHIP_SPOTS: Array[float] = [180.0, 640.0, 1120.0, 1700.0, 1960.0]
 
 var _spots: Array[float] = []
+var _bank := SAND
+var _inland := Color("a08a5c")
 var _river: Array = []
 var _last_wire := {}  # 앞 전봇대의 전깃줄 끝
 
@@ -43,6 +45,10 @@ func _build() -> void:
 	_landmarks()
 	_famous_places()
 	_river_scene()
+	for v: Array in VILLAGES:
+		_lamps(v[0] - 30.0, v[1] + 30.0)
+	_lamps(_course.start_distance - 60.0, _course.start_distance + 90.0)
+	_lamps(_course.finish - 130.0, _course.finish + 60.0)
 	_barriers()
 	_spectators()
 	_roadside()
@@ -117,9 +123,9 @@ func _terrain() -> void:
 	for k in total:
 		heights[k] = _height(k)
 		if _side[k] == 2:
-			colors[k] = _grass.lerp(Color("a08a5c"), smoothstep(30.0, 52.0, minf(_distance[k], 300.0)))
+			colors[k] = _grass.lerp(_inland, smoothstep(30.0, 52.0, minf(_distance[k], 300.0)))
 		else:
-			colors[k] = SAND
+			colors[k] = _bank
 	_commit_ground(heights, colors, -3.0)
 
 
@@ -342,7 +348,8 @@ func _famous_places() -> void:
 		# 다가오는 운전자 쪽으로 앞면을 돌린다.
 		at.basis = at.basis * Basis(Vector3.UP, 0.6)
 		var build_place: Callable = places[i][1]
-		build_place.call(_batch(_solid, _spots[i]), at)
+		var batch := _batch(_solid, _spots[i])
+		_floodlit(batch, build_place.bind(batch, at))
 		_tourist_sign(_spots[i] - 48.0, places[i][0])
 		placed.append([places[i][0], _spots[i]])
 
@@ -359,9 +366,9 @@ func _famous_places() -> void:
 			var hill := MeshBatch.new()
 			KoreaProps.round_hill(hill, Vector3(p.x, LAND_Y - 1.0, p.z), Vector2(125, 125), 58.0, Color("456a42"), _rng)
 			hill.commit(_parent, SurfaceArt.ground(_rock, 0.05))
-			KoreaLandmarks.namsan_tower(b, Vector3(p.x, 56.0, p.z))
+			_floodlit(b, KoreaLandmarks.namsan_tower.bind(b, Vector3(p.x, 56.0, p.z)))
 		else:
-			KoreaLandmarks.lotte_tower(b, Vector3(p.x, LAND_Y, p.z))
+			_floodlit(b, KoreaLandmarks.lotte_tower.bind(b, Vector3(p.x, LAND_Y, p.z)))
 		used.append(p)
 		_tourist_sign(s - 150.0, title)
 		placed.append([title, s])
@@ -403,7 +410,7 @@ func _river_scene() -> void:
 	var far_bank := c.place(middle, -170.0).origin
 	near_bank.y = LAND_Y
 	far_bank.y = LAND_Y
-	KoreaLandmarks.river_bridge(b, near_bank, far_bank)
+	_floodlit(b, KoreaLandmarks.river_bridge.bind(b, near_bank, far_bank))
 	var stripes := [Color("3a78b0"), Color("c9573a"), Color("4f9a6c"), Color("d9a53a")]
 	var n := 0
 	var s: float = _river[0]

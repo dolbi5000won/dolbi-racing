@@ -12,6 +12,13 @@ var _lean := Vector2.ZERO
 var _paint: ShaderMaterial
 var _interior: CarInterior
 
+## 차 위로 비가 떨어지는지. 와이퍼가 움직인다.
+var raining := false:
+	set(value):
+		raining = value
+		if _interior:
+			_interior.glass.raining = value
+
 ## 운전석에 앉았는지. 겉 차체는 그림자만 남기고 실내를 보여 준다.
 var inside := false:
 	set(value):
@@ -21,6 +28,7 @@ var inside := false:
 			_interior.car = car
 			_interior.style = Tuning.spec()["style"]
 			_interior.paint = _paint
+			_interior.glass.raining = raining
 			add_child(_interior)
 		if _interior:
 			_interior.visible = inside

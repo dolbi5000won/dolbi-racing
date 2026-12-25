@@ -10,7 +10,7 @@ static var root := "user://"
 
 ## rich는 그래픽 "높음". 끄면 해상도, 계단 현상 제거, 나무 그림자를 줄여 느린 PC에 맞춘다.
 ## 4K 창 모드는 화면 합성 때문에 끊길 수 있어 전체 화면이 기본이다.
-static var settings := {"voice": "ko", "volume": 0.8, "vibration": true, "fullscreen": true, "rich": true, "car": "chadol", "manual": false}
+static var settings := {"voice": "ko", "volume": 0.8, "music": 0.6, "sky": "day", "vibration": true, "fullscreen": true, "rich": true, "car": "chadol", "manual": false}
 static var best := {}  # 코스 id -> {time, splits, car}
 static var championship := {}  # {place, time, car}
 ## 시험과 자동 운전 중에는 꺼서 플레이어의 기록을 건드리지 않는다.
@@ -29,6 +29,9 @@ static func load_all() -> void:
 		if typeof(saved.get(key)) == typeof(settings[key]):
 			settings[key] = saved[key]
 	settings["volume"] = clampf(settings["volume"], 0.0, 1.0)
+	settings["music"] = clampf(settings["music"], 0.0, 1.0)
+	if not (settings["sky"] == "any" or Daylight.NAMES.has(settings["sky"])):
+		settings["sky"] = "day"
 	if not settings["voice"] in ["ko", "en"]:
 		settings["voice"] = "ko"
 	best = {}
@@ -38,13 +41,19 @@ static func load_all() -> void:
 		if r.get("time") is float and r.get("splits") is Array and (r["splits"] as Array).size() == 4 and _all_numbers(r["splits"]):
 			best[id] = r
 	championship = _dict(data.get("championship"))
-	if not (championship.get("time") is float and championship.get("place") is float):
+	# 코스 수가 다른 때의 성적은 견줄 수 없으므로 쓰지 않는다.
+	if not (championship.get("time") is float and championship.get("place") is float and championship.get("roads") == float(Session.COURSES.size())):
 		championship = {}
 
 
 static func save() -> void:
 	if enabled:
 		_write(root + FILE, {"settings": settings, "best": best, "championship": championship})
+
+
+## 기록과 고스트의 이름표. 젖은 길은 느리므로 맑은 날과 따로 겨룬다.
+static func record_id(course: String) -> String:
+	return course + "_rain" if Tuning.wet else course
 
 
 ## 새 최고 기록이면 고스트와 함께 저장하고 true를 돌려준다.
@@ -62,7 +71,7 @@ static func submit_championship(place: int, time: float, car: String) -> bool:
 	var better: bool = championship.is_empty() or place < int(championship["place"]) \
 		or (place == int(championship["place"]) and time < float(championship["time"]))
 	if better:
-		championship = {"place": place, "time": time, "car": car}
+		championship = {"place": place, "time": time, "car": car, "roads": Session.COURSES.size()}
 		save()
 	return better
 

@@ -24,6 +24,13 @@ const THEMES := {
 		"trees": [["spruce", "ffffff"], ["spruce", "e0f0dc"], ["pine", "ffffff"], ["birch", "b9d765"], ["spruce", "c9dcc8"]],
 		"terrace": "67994a", "village": [140.0, 205.0], "terraces": [1036.0, 1120.0, -1.0], "landmarks": 4,
 	},
+	"jeju": {
+		"grass": "7fa246", "earth": "6b5344", "banner": "e07b28", "relief": 30.0,
+		"slope": ["6d9a3e", "7fa84a", "5d8a3c", "93b04f"], "rock": "4d4a49",
+		"ridge": [["5f9448", "6fa152", "578a48"], ["6f9f72", "7dab7c"], ["86aeb0", "93b8ba"]],
+		"trees": [["pine", "ffffff"], ["birch", "8fc04a"], ["spruce", "e8ffd8"], ["birch", "a9d05c"], ["maple", "ffc6d6"]],
+		"terrace": "f2d02c", "village": [140.0, 222.0], "terraces": [1010.0, 1120.0, -1.0], "landmarks": 5,
+	},
 }
 const TUNNEL := [768.0, 852.0]
 
@@ -63,11 +70,18 @@ func _build() -> void:
 		_mine_works()
 		_coal_train(1066.0)
 		_tunnel()
+	elif _is_jeju():
+		_village(_theme["village"][0], _theme["village"][1])
+		_street_trees()
+		_stone_grandfathers()
+		placed.append(["유채꽃밭", _theme["terraces"][0]])
 	else:
 		_village(_theme["village"][0], _theme["village"][1])
 		_temple_grounds()
 		_cable_car(1712.0)
 		_street_trees()
+	_lamps(_theme["village"][0] - 80.0, _theme["village"][1] + 40.0)
+	_lamps(_course.finish - 130.0, _course.finish + 60.0)
 	_roadside()
 	_barriers()
 	_spectators()
@@ -77,6 +91,10 @@ func _build() -> void:
 
 func _is_coal() -> bool:
 	return _course.scenery == "coal"
+
+
+func _is_jeju() -> bool:
+	return _course.scenery == "jeju"
 
 
 func _height(k: int) -> float:
@@ -117,7 +135,7 @@ func _choose_spots() -> void:
 		_mine = _open_spots(70.0, 52.0, 0.0, [])[0]
 		used.append(_mine)
 		_level(_mine, 44.0)
-	else:
+	elif not _is_jeju():
 		var places := _open_spots(46.0, 38.0, 0.0, [])
 		_temple = places[places.size() / 3]
 		used.append(_temple)
@@ -273,7 +291,7 @@ func _terraces() -> void:
 				for row in 4:
 					var o := near + side * (1.4 + row * 2.2)
 					b.quad(_course.edge(i, o) + up + Vector3.UP * 0.35, _course.edge(j, o) + up + Vector3.UP * 0.35, _course.edge(j, o + 0.9) + up, _course.edge(i, o + 0.9) + up, Color("8ab55c"))
-		if not _is_coal() and level < 3:  # 허수아비
+		if not _is_coal() and not _is_jeju() and level < 3:  # 허수아비
 			var at := _course.place(lerpf(rice[0], rice[1], 0.3 + 0.2 * level), side * (19.0 + level * 10.0)).translated(Vector3.UP * (level * 1.3 - 0.35))
 			b.box(at.translated_local(Vector3(0, 1.0, 0)), Vector3(0.12, 2.0, 0.12), KoreaProps.WOOD)
 			b.box(at.translated_local(Vector3(0, 1.45, 0)), Vector3(1.8, 0.5, 0.2), KoreaProps.OBANG[level])
@@ -333,7 +351,8 @@ func _famous_places() -> void:
 		var spot: Vector2 = _spots[i]
 		var at := _beside(spot.x, spot.y)
 		at.basis = at.basis * Basis(Vector3.UP, -0.6 * signf(spot.y))
-		(places[i][1] as Callable).call(_batch(_solid, spot.x), at)
+		var batch := _batch(_solid, spot.x)
+		_floodlit(batch, (places[i][1] as Callable).bind(batch, at))
 		_tourist_sign(spot.x - 48.0, places[i][0])
 		placed.append([places[i][0], spot.x])
 	if _tower != Vector2.ZERO:
@@ -343,13 +362,24 @@ func _famous_places() -> void:
 		var hill := MeshBatch.new()
 		KoreaProps.round_hill(hill, Vector3(p.x, foot - 14.0, p.z), Vector2(120, 120), 62.0, Color("b0602e"), _rng)
 		hill.commit(_parent, SurfaceArt.ground(_rock, 0.05))
-		KoreaLandmarks.namsan_tower(b, Vector3(p.x, foot + 46.0, p.z))
+		_floodlit(b, KoreaLandmarks.namsan_tower.bind(b, Vector3(p.x, foot + 46.0, p.z)))
 		b.commit(_parent, SurfaceArt.solid())
 		_tourist_sign(maxf(_tower.x - 140.0, 250.0), "남산타워")
 		placed.append(["남산타워", _tower.x])
 
 
-## 은행나무 가로수. 아스팔트 구간 양쪽에 줄지어 선다.
+## 유채꽃밭 앞과 마을 어귀에 늘어선 돌하르방.
+func _stone_grandfathers() -> void:
+	var rice: Array = _theme["terraces"]
+	for from: float in [_theme["village"][1] + 26.0, rice[0] - 44.0]:
+		for i in 6:
+			var side := -1.0 if i % 2 else 1.0
+			var at := _course.place(from + (i / 2) * 9.0, side * (_course.wall_offset + 3.4))
+			var small := Transform3D(Basis(Vector3.UP, _course.headings[_course.index_at(from)] + side * 0.5).scaled(Vector3.ONE * 0.42), at.origin + Vector3.DOWN * 0.4)
+			KoreaLandmarks.dolhareubang(_batch(_solid, from), small)
+
+
+## 은행나무(제주에서는 벚나무) 가로수. 아스팔트 구간 양쪽에 줄지어 선다.
 func _street_trees() -> void:
 	var s := 60.0
 	while s < _course.length - 20.0:
@@ -357,7 +387,7 @@ func _street_trees() -> void:
 			for side: float in [-1.0, 1.0]:
 				var at := _course.place(s, side * (_course.wall_offset + 3.0))
 				if _far_from_road(at.origin, _course.wall_offset + 2.0) and not _cleared(at.origin, s, 12.0):
-					_plant_at("maple", s, at.origin + Vector3.DOWN * 0.3, _rng.randf_range(6.2, 7.8), Color("ffd23a").darkened(_rng.randf_range(0.0, 0.1)))
+					_plant_at("maple", s, at.origin + Vector3.DOWN * 0.3, _rng.randf_range(6.2, 7.8), Color("ffb9cc" if _is_jeju() else "ffd23a").darkened(_rng.randf_range(0.0, 0.1)))
 		s += 13.0
 
 
@@ -375,6 +405,12 @@ func _roadside() -> void:
 		_road_sign(1900.0, "안개마을  0.5")
 		_cloth(150.0, "광부의 길, 랠리의 길", Color("2a62b8"))
 		_cloth(2190.0, "마지막 직선! 밟아!", Color("c9352b"))
+	elif _is_jeju():
+		_road_sign(300.0, "감귤마을  0.6\n바람오름  1.5")
+		_road_sign(940.0, "유채꽃길")
+		_road_sign(1850.0, "숨비소리 해변  2")
+		_cloth(150.0, "혼저옵서예!", Color("e07b28"))
+		_cloth(2230.0, "끝까지 밟아라!", Color("2f8f56"))
 	else:
 		_road_sign(300.0, "단풍재  1.2\n솔바람 절  0.7")
 		_road_sign(1010.0, "다랑논 전망대")
@@ -471,6 +507,7 @@ func _coal_train(distance: float) -> void:
 ## 산을 뚫고 지나는 짧은 터널. 그림자를 드리워 안이 어두워진다.
 func _tunnel() -> void:
 	var c := _course
+	roofs = [TUNNEL]
 	var b := MeshBatch.new()
 	var lamps := MeshBatch.new()
 	var w := c.wall_offset + 0.5
@@ -530,6 +567,9 @@ func _ridges() -> void:
 				Vector3(middle.x + half.x + 70.0, top + 70.0, middle.y - half.y * 0.6 + i * 70.0)][side]
 			_wind_turbine(b, foot, i)
 		placed.append(["바람재 풍력발전", 0.0])
+	elif _is_jeju():
+		KoreaLandmarks.hallasan(b, Vector3(middle.x + half.x * 0.3, top - 6.0, ahead - 1250.0), 1150.0, _rng)
+		placed.append(["한라산", 0.0])
 	else:
 		KoreaLandmarks.rock_ridge(b, Vector3(middle.x - half.x * 0.2, top + 40.0, ahead - 120.0), _rng)
 		placed.append(["설악산 바위 봉우리", 0.0])

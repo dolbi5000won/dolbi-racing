@@ -138,7 +138,7 @@ func _on_checkpoint(index: int, bonus: float) -> void:
 	if race.timed:
 		_say("+%.1f초" % bonus, YELLOW, 1.6)
 		return
-	var best: Dictionary = SaveData.best.get(race.course.id, {})
+	var best: Dictionary = SaveData.best.get(SaveData.record_id(race.course.id), {})
 	if best.is_empty():
 		_say(Session.clock(race.elapsed), YELLOW, 1.6)
 		return

@@ -125,7 +125,7 @@ func speed_profile(braking: float) -> PackedFloat32Array:
 	var profile := PackedFloat32Array()
 	profile.resize(size())
 	for i in size():
-		var grip := float(Tuning.surfaces[surfaces[i]]["grip"]) * Tuning.common("grip_scale") * Vehicle.GRAVITY
+		var grip := Tuning.road_grip(surfaces[i]) * Tuning.common("grip_scale") * Vehicle.GRAVITY
 		profile[i] = minf(top, sqrt(grip / maxf(absf(curvature[i]), 0.0001)))
 	for i in range(size() - 2, -1, -1):
 		profile[i] = minf(profile[i], sqrt(profile[i + 1] ** 2 + 2.0 * braking * spacing))

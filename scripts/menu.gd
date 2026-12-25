@@ -76,11 +76,11 @@ func show_title() -> void:
 	if not SaveData.championship.is_empty():
 		record = "챔피언십 최고  %d위   %s" % [SaveData.championship["place"], Session.clock(SaveData.championship["time"])]
 	_open("돌비 랠리", [
-		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "세 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
+		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "다섯 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
 		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
 		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
 		["드라이브", _pick_mode.bind(Session.Mode.DRIVE), "운전석에 앉아 제한 시간 없이 편하게 달린다.\n굽은 길에서는 알아서 속도를 줄이고, 길이 끝나면 다음 길로 이어진다."],
-		["설정", show_settings.bind(show_title), "음성, 음량, 진동, 전체 화면, 그래픽"],
+		["설정", show_settings.bind(show_title), "음성, 음량, 음악, 진동, 전체 화면, 그래픽"],
 		["시험 의견 남기기", _ask.bind(0, {}), "질문 8개에 답하면 주행 기록과 함께 파일 하나로 묶어 준다.\n인터넷으로 자동 전송하지 않는다."],
 		["끝내기", func() -> void: get_tree().quit(), ""],
 	], Callable(), record)
@@ -91,6 +91,7 @@ func _pick_mode(mode: Session.Mode) -> void:
 	_session.mode = mode
 	_session.car = SaveData.settings["car"]
 	_session.manual = SaveData.settings["manual"]
+	_session.sky = SaveData.settings["sky"]
 	if mode == Session.Mode.CHAMPIONSHIP:
 		_show_cars()
 	else:
@@ -125,8 +126,11 @@ func _show_courses() -> void:
 	var entries: Array = []
 	for i in places.size():
 		var note: String = places[i]["note"]
-		if _session.mode != Session.Mode.DRIVE and SaveData.best.has(places[i]["id"]):
-			note += "\n최고 기록  " + Session.clock(SaveData.best[places[i]["id"]]["time"])
+		if _session.mode != Session.Mode.DRIVE:
+			for kind: Array in [["", "\n최고 기록  "], ["_rain", "\n빗길 최고 기록  "]]:
+				var record: Dictionary = SaveData.best.get(places[i]["id"] + kind[0], {})
+				if not record.is_empty():
+					note += kind[1] + Session.clock(record["time"])
 		entries.append([places[i]["name"], func() -> void:
 			_session.course = i
 			_show_cars(), note])
@@ -153,8 +157,23 @@ func _show_cars() -> void:
 func _go_drive() -> void:
 	_session.manual = false
 	SaveData.settings["car"] = _session.car
-	SaveData.save()
-	chosen.emit(_session)
+	_show_skies(_show_cars)
+
+
+## 출발 전에 시간과 날씨를 고른다. 고른 것은 다음에도 먼저 골라져 있다.
+func _show_skies(back: Callable) -> void:
+	var notes := {
+		"day": "해가 뜬 맑은 날.", "night": "전조등과 가로등을 켜고 달린다.",
+		"rain": "길이 젖어 더 미끄럽다. 제한 시간을 조금 더 준다.", "rain_night": "젖은 길에 불빛이 비친다. 길도 미끄럽다.",
+		"any": "길마다 무작위로 바뀐다."}
+	var entries: Array = []
+	for id: String in notes:
+		entries.append([Daylight.NAMES.get(id, "길마다 다르게"), func() -> void:
+			_session.sky = id
+			SaveData.settings["sky"] = id
+			SaveData.save()
+			chosen.emit(_session), notes[id]])
+	_open("시간과 날씨", entries, back, "", notes.keys().find(_session.sky))
 
 
 func _show_gearbox() -> void:
@@ -162,8 +181,7 @@ func _show_gearbox() -> void:
 		_session.manual = manual
 		SaveData.settings["car"] = _session.car
 		SaveData.settings["manual"] = manual
-		SaveData.save()
-		chosen.emit(_session)
+		_show_skies(_show_gearbox)
 	_open("변속", [
 		["자동", go.bind(false), "변속은 맡기고 조향과 드리프트에 집중한다."],
 		["수동", go.bind(true), "알맞은 단을 쓰면 자동보다 조금 빠르다.\n올림 E · RB     내림 Q · LB"],
@@ -178,18 +196,22 @@ func show_settings(back: Callable, focus := 0) -> void:
 		apply_settings()
 		show_settings(back, index)
 	var volume: float = s["volume"]
+	var music: float = s["music"]
+	var louder := func(value: float) -> float: return 0.0 if value > 0.95 else snappedf(value + 0.2, 0.2)
 	_open("설정", [
 		["코드라이버  %s" % VOICES[s["voice"]], func() -> void: change.call(0, "voice", "en" if s["voice"] == "ko" else "ko"), "다음 경기부터 바뀐다. 지금 음성은 녹음 전의 임시 음성이다."],
-		["음량  %d%%" % roundi(volume * 100), func() -> void: change.call(1, "volume", 0.0 if volume > 0.95 else snappedf(volume + 0.2, 0.2)), "누를 때마다 20%씩 커진다."],
-		["패드 진동  %s" % ("켬" if s["vibration"] else "끔"), func() -> void: change.call(2, "vibration", not s["vibration"]), "노면에 따라 진동이 달라진다."],
-		["전체 화면  %s" % ("켬" if s["fullscreen"] else "끔"), func() -> void: change.call(3, "fullscreen", not s["fullscreen"]), ""],
-		["그래픽  %s" % ("높음" if s["rich"] else "보통"), func() -> void: change.call(4, "rich", not s["rich"]), "화면이 끊기면 보통으로 바꾼다. 나무 그림자는 다음 경기부터 바뀐다."],
+		["음량  %d%%" % roundi(volume * 100), func() -> void: change.call(1, "volume", louder.call(volume)), "누를 때마다 20%씩 커진다."],
+		["배경 음악  %s" % ("끔" if music < 0.05 else "%d%%" % roundi(music * 100)), func() -> void: change.call(2, "music", louder.call(music)), "누를 때마다 20%씩 커진다. 달리는 중에는 M · 십자 키 위로 곡을 바꾼다."],
+		["패드 진동  %s" % ("켬" if s["vibration"] else "끔"), func() -> void: change.call(3, "vibration", not s["vibration"]), "노면에 따라 진동이 달라진다."],
+		["전체 화면  %s" % ("켬" if s["fullscreen"] else "끔"), func() -> void: change.call(4, "fullscreen", not s["fullscreen"]), ""],
+		["그래픽  %s" % ("높음" if s["rich"] else "보통"), func() -> void: change.call(5, "rich", not s["rich"]), "화면이 끊기면 보통으로 바꾼다. 나무 그림자는 다음 경기부터 바뀐다."],
 		["돌아가기", back, ""],
 	], back, "", focus)
 
 
 static func apply_settings() -> void:
 	AudioServer.set_bus_volume_linear(0, SaveData.settings["volume"])
+	Music.apply_volume()
 	if DisplayServer.get_name() == "headless":
 		return
 	limit_render_size()

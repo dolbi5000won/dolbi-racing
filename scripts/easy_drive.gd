@@ -32,7 +32,7 @@ func _ready() -> void:
 	car.relaxed = true
 	_limits.resize(course.size())
 	for i in course.size():
-		var pull := minf(CORNER_PULL, LOOSE_PULL * float(Tuning.surfaces[course.surfaces[i]]["grip"]))
+		var pull := minf(CORNER_PULL, LOOSE_PULL * Tuning.road_grip(course.surfaces[i]))
 		_limits[i] = minf(TOP_SPEED, sqrt(pull / maxf(absf(course.curvature[i]), 0.0001)))
 	# 어느 방향으로 달려도 코너 앞에서 미리 줄어들게 한다.
 	for i in range(course.size() - 2, -1, -1):

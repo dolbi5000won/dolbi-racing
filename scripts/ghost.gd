@@ -13,7 +13,7 @@ var _model: Node3D
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	play(SaveData.load_ghost(race.course.id))
+	play(SaveData.load_ghost(SaveData.record_id(race.course.id)))
 
 
 ## 기록 하나를 고스트로 세운다. 비어 있으면 고스트가 없다.

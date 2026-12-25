@@ -18,6 +18,7 @@ var _scenery: CourseScenery
 var _race_hud: CanvasLayer  # RaceHud 또는 DriveHud. 둘 다 restart()가 있다.
 var _visual: CarVisual
 var _menu := Menu.new()
+var _music := Music.new()
 var _spawn := Transform3D.IDENTITY
 ## 고른 시점. 드라이브와 경기를 따로 기억한다.
 var _views := {true: ChaseCamera.View.COCKPIT, false: ChaseCamera.View.CHASE}
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_tuning = TuningPanel.new()
 	add_child(_tuning)
 	_tuning.visible = _args.has("tuning")
+	add_child(_music)
 	add_child(_menu)
 	_menu.chosen.connect(start_session)
 	_menu.car_previewed.connect(func(id: String) -> void:
@@ -76,6 +78,7 @@ func _start_from_args() -> void:
 	s.course = Session.find(_args["map"])
 	s.car = _args.get("car", "chadol")
 	s.manual = _args.has("manual")
+	s.sky = _args.get("sky", "day")
 	s.start_place = int(_args.get("place", str(Session.LAST_PLACE)))
 	if s.course >= Session.COURSES.size():
 		s.mode = Session.Mode.PRACTICE
@@ -90,6 +93,8 @@ func _start_from_args() -> void:
 
 func open_menu() -> void:
 	_clear()
+	Daylight.choose("day")
+	_music.play_menu()
 	_garage = Garage.new()
 	add_child(_garage)
 	_menu.show_title()
@@ -119,6 +124,7 @@ func _clear() -> void:
 
 func _load_world() -> void:
 	_clear()
+	Daylight.choose(_session.pick_sky())
 	Tuning.select_car(_session.car)
 	_tuning.rebuild()
 	_world = Node3D.new()
@@ -150,6 +156,13 @@ func _load_world() -> void:
 	_world.add_child(_camera)
 	_camera.make_current()
 	_show_view()
+	var weather := Weather.new()
+	weather.car = _car
+	weather.course = course
+	weather.visual = _visual
+	weather.roofs = _scenery.roofs if _scenery else []
+	_world.add_child(weather)
+	_music.play_road(course.id if course else "", _is_drive())
 	if course and not course.closed:
 		_add_race(course)
 	elif course:
@@ -259,8 +272,9 @@ func _on_race_ended(finished: bool, race: Race) -> void:
 		return
 	var note := ""
 	if finished and _session.mode == Session.Mode.TIME_ATTACK:
-		var before: Dictionary = SaveData.best.get(race.course.id, {})
-		if SaveData.submit_time(race.course.id, race.elapsed, race.splits, _session.car, _ghost.recorded):
+		var record := SaveData.record_id(race.course.id)
+		var before: Dictionary = SaveData.best.get(record, {})
+		if SaveData.submit_time(record, race.elapsed, race.splits, _session.car, _ghost.recorded):
 			note = "새 최고 기록!" if before.is_empty() else "새 최고 기록!  %+.2f초" % (race.elapsed - float(before["time"]))
 		else:
 			note = "최고 기록  %s" % Session.clock(before["time"])
@@ -289,6 +303,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_restart()
 	elif event.is_action_pressed("pause"):
 		_pause()
+	elif event.is_action_pressed("music"):
+		_music.next()
 	elif event.is_action_pressed("camera"):
 		_views[_is_drive()] = (_views[_is_drive()] + 1) % ChaseCamera.View.size()
 		_show_view()
@@ -336,6 +352,6 @@ func _restart() -> void:
 	if _race:
 		_session.retries += 1
 		if _ghost:
-			_ghost.play(SaveData.load_ghost(_race.course.id))
+			_ghost.play(SaveData.load_ghost(SaveData.record_id(_race.course.id)))
 		_race.start()
 		_race_hud.restart()

@@ -30,7 +30,7 @@ func _ready() -> void:
 	_sight = _label(Control.PRESET_CENTER_TOP, 30, 40)
 	_speed = _label(Control.PRESET_BOTTOM_RIGHT, 40, 22)
 	_help = _label(Control.PRESET_CENTER_BOTTOM, 19, 26)
-	_help.text = "가속 ↑ · RT     제동 ↓ · LT     둘러보기 Z X · 오른쪽 스틱     시점 C · X     메뉴 Esc · Start"
+	_help.text = "가속 ↑ · RT     제동 ↓ · LT     둘러보기 Z X · 오른쪽 스틱\n시점 C · X     음악 M · 십자 키 위     메뉴 Esc · Start"
 	_shade.color = Color.BLACK
 	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE

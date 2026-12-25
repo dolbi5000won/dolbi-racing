@@ -179,6 +179,8 @@ static func paint_job(main: Color, accent: Color) -> ShaderMaterial:
 render_mode cull_disabled;
 uniform vec3 main_color : source_color;
 uniform vec3 accent_color : source_color;
+global uniform vec3 mood;
+global uniform float night;
 varying vec3 local;
 void vertex() { local = VERTEX; }
 void fragment() {
@@ -196,18 +198,19 @@ void fragment() {
 	vec3 mirror = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
 	vec3 sky = mix(vec3(0.72, 0.84, 0.92), vec3(0.10, 0.32, 0.70), smoothstep(0.0, 0.75, mirror.y));
 	vec3 around = mix(vec3(0.20, 0.17, 0.12), sky, smoothstep(-0.10, 0.07, mirror.y));
+	around *= mood;
 	float facing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	float shine = (kind == 1 || kind == 4) ? mix(0.05, 0.45, facing) : (kind == 2 ? mix(0.16, 0.75, facing) : (kind == 3 ? 0.55 : 0.0));
 	shine *= 1.0 - dust;
 	ALBEDO = base * (1.0 - shine * 0.6);
 	if (kind == 3) around *= base * 1.3;
-	EMISSION = around * shine + (slot == 3 ? base * 0.45 : vec3(0.0));
+	EMISSION = around * shine + (slot == 3 ? base * mix(0.45, kind == 2 ? 1.7 : 0.9, night) : vec3(0.0));
 	ROUGHNESS = (kind == 0 || kind == 5) ? 0.95 : 0.28;
 	SPECULAR = (kind == 0 || kind == 5) ? 0.1 : 0.5;
 	if (kind == 5) {  // 지붕 그늘 속이라 창으로 들어온 빛을 흉내 낸다. 위와 앞을 보는 면이 밝다.
 		vec3 way = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 		ALBEDO = base * 0.3;  // 창틀 틈으로 샌 햇빛이 번쩍이지 않게 한다
-		EMISSION += base * (0.52 + 0.30 * way.y + 0.10 * abs(way.x));
+		EMISSION += base * (0.52 + 0.30 * way.y + 0.10 * abs(way.x)) * max(mood, vec3(0.30, 0.31, 0.36));
 	}
 	if (kind == 6) {  // 거울에 비친 하늘, 산, 땅
 		float turn = atan(mirror.x, mirror.z);
@@ -215,7 +218,7 @@ void fragment() {
 		vec3 view = mirror.y > ridge ? sky : mix(vec3(0.30, 0.46, 0.34), vec3(0.52, 0.66, 0.66), smoothstep(0.0, ridge, mirror.y));
 		if (mirror.y < 0.0) view = mix(vec3(0.46, 0.50, 0.36), vec3(0.33, 0.33, 0.35), smoothstep(0.0, -0.09, mirror.y));
 		ALBEDO = vec3(0.0);
-		EMISSION = view * 0.85;
+		EMISSION = view * 0.85 * mood;
 		SPECULAR = 0.0;
 	}
 }"
@@ -328,7 +331,7 @@ static func _stations(hull: Hull, full: bool) -> Array[float]:
 	return result
 
 
-## 운전석에서 보이는 겉모습: 앞유리 앞쪽의 차체, 와이퍼, 사이드 미러.
+## 운전석에서 보이는 겉모습: 앞유리 앞쪽의 차체와 사이드 미러. 와이퍼는 Windshield가 맡는다.
 static func front_half(b: MeshBatch, style: String, eye: Vector3) -> void:
 	var look: Dictionary = STYLES[style]
 	var hull := Hull.new(look["body"])
@@ -338,7 +341,6 @@ static func front_half(b: MeshBatch, style: String, eye: Vector3) -> void:
 	_hood_lines(b, hull)
 	if look["scoop"]:
 		_hood_vents(b, hull)
-	_wipers(b, look)
 	_mirrors(b, look, eye)
 
 

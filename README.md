@@ -1,8 +1,8 @@
 # Dolbi Rally
 
 직접 즐기려고 만드는 고전 아케이드 랠리 게임. 판매하지 않는 개인 오락용이다. 전체 계획은 [docs/plan.md](docs/plan.md).
-지금은 4단계 **다듬기** 중이다. 메뉴에서 시작해 코스 3개를 잇는 챔피언십을 끝까지 달릴 수 있고,
-타임어택(고스트), 연습, 드라이브가 있다. 차는 5대이며 자동·수동 변속을 고른다.
+지금은 4단계 **다듬기** 중이다. 메뉴에서 시작해 코스 5개를 잇는 챔피언십을 끝까지 달릴 수 있고,
+타임어택(고스트), 연습, 드라이브가 있다. 차는 5대이며 자동·수동 변속을 고른다. 출발 전에 시간과 날씨도 고른다.
 
 ## 조작
 
@@ -15,11 +15,30 @@
 | 시점 (차 뒤 → 범퍼 → 운전석) | C | X |
 | 운전석에서 둘러보기 | Z / X | 오른쪽 스틱 |
 | 수동 변속 올림 / 내림 | E / Q | RB / LB |
+| 음악 바꾸기 (마지막은 끄기) | M | 십자 키 위 |
 | 일시 정지, 메뉴 | Esc / P | Start |
 | 조정 창 (에디터 빌드나 `--tuning`에서만) | Tab | Back |
 
 드리프트: 시속 40km 이상에서 핸들을 꺾은 채 브레이크를 톡 밟거나 가속을 뗐다가 다시 밟는다.
 가속을 밟을수록 각도가 커지고, 핸들을 놓으면 바로 선다.
+
+## 길
+
+| 코스 | 노면 | 풍경 |
+| --- | --- | --- |
+| 염전 해안길 | 흙 · 소금 · 아스팔트 | 염전, 어촌, 바다 |
+| 단풍 고갯길 | 자갈 · 진흙 · 아스팔트 | 단풍 산, 절, 다랑논 |
+| 한강 도심길 | 아스팔트, 공사 구간 흙길 | 한강, 강 건너 아파트와 63빌딩, 빌딩 거리 |
+| 제주 숲길 | 흙 · 아스팔트 · 자갈 | 벚나무, 유채꽃밭, 돌하르방, 한라산 |
+| 탄광 산길 | 자갈 · 아스팔트 | 탄광 마을, 터널 |
+
+## 시간과 날씨
+
+맑은 낮, 밤, 비 오는 날, 비 오는 밤, 길마다 다르게. 고른 것은 저장된다.
+
+- 밤에는 전조등과 가로등, 건물 창문이 켜진다.
+- 비가 오면 접지력이 떨어지고 제한 시간이 10% 늘어난다. 운전석에서는 와이퍼가 움직이고, 터널 안에서는 비가 그친다.
+- 타임어택의 빗길 기록과 고스트는 맑은 날과 따로 남는다.
 
 ## 드라이브 모드
 
@@ -50,7 +69,7 @@
 4. 제한 시간은 `config/tuning.json`의 `time_margin`(개발자 구간 기록의 배수, 지금 1.25)으로 조정한다.
 
 시험 묶음 `chaos_*`는 마구잡이 조작 뒤에도 다시 달릴 수 있는지, `novice_*`는 서툰 운전자의 완주 여부,
-`robust`는 깨진 저장 파일과 창 전환을 본다.
+`robust`는 깨진 저장 파일과 창 전환, `sky`는 밤과 비, `rain_*`는 빗길 드라이브를 본다.
 
 ## 구조
 
@@ -58,7 +77,7 @@
    조정 창의 "저장"은 에디터 빌드로 실행하면 이 파일에,
   배포판에서는 `%APPDATA%/Godot/app_userdata/Dolbi Rally/tuning.json`에 쓴다.
   사용자 폴더에 저장본이 있으면 그 값이 우선한다.
-- `config/courses/` 중심선 데이터(직선과 원호)
+- `config/courses/` 중심선 데이터(직선과 원호). 새 길은 여기에 파일을 넣고 `session.gd`의 `COURSES`에 적는다.
 - `scripts/main.gd` 메뉴와 경기를 오가며 장면을 조립한다. `session.gd`가 한 번의 도전(방식, 코스, 차, 결과)을 담는다.
 - `scripts/menu.gd`, `scripts/garage.gd` 모든 메뉴 화면과 그 배경
 - `scripts/ghost.gd`, `scripts/save_data.gd` 고스트(0.1초 간격)와 저장. 사용자 폴더의 `save.json`, `ghost_코스.json`
@@ -67,9 +86,11 @@
   4초 동안 나아가지 못하면 길 가운데로 되돌린다.
 - `scripts/rivals.gd` 상대 차량 14대
 - `scripts/world_builder.gd` 중심선에서 노면과 벽 생성
-- `scripts/course_scenery.gd` 갓길·가드레일·표지판 등 공통 풍경. `coast_scenery.gd`가 해안길, `mountain_scenery.gd`가
-  단풍 고갯길과 탄광 산길을 맡는다. 랜드마크 자리는 맵을 열 때마다 바뀌고 R 재도전 때는 그대로다.
-- `scripts/daylight.gd` 코스별 하늘과 햇빛
+- `scripts/course_scenery.gd` 갓길·가드레일·표지판 등 공통 풍경. `coast_scenery.gd`가 해안길, `city_scenery.gd`가
+  한강 도심길, `mountain_scenery.gd`가 단풍 고갯길·제주 숲길·탄광 산길을 맡는다. 랜드마크 자리는 맵을 열 때마다 바뀌고 R 재도전 때는 그대로다.
+- `scripts/daylight.gd` 코스별 하늘과 햇빛, 밤과 비. 세상을 만들기 전에 `Daylight.choose`로 고른다.
+- `scripts/weather.gd` 빗줄기, 빗소리, 전조등. `scripts/windshield.gd` 와이퍼와 앞유리의 빗방울
+- `scripts/music.gd` 배경 음악. 곡은 `tools/make_music.js`가 가락부터 소리까지 만든다(Node와 ffmpeg 필요).
 - `scripts/korea_props.gd`, `scripts/korea_landmarks.gd` 기와집·정자·어선, 숭례문·첨성대·남산타워 등의 모양
 - `scripts/car_model.gd` 차 다섯 대의 모양과 도장. 38m보다 멀면 간단한 모양으로 바뀐다.
 - `scripts/flora.gd` 나무·풀·관중 모양. 가까우면 입체, 멀면 간단한 입체, 산비탈은 그림 한 장이다.
@@ -83,7 +104,8 @@
 `build/DolbiRally.exe -- --autopilot --map=coal --seed=8 --fps=60 --fullscreen --shot=C:/tmp/a.png --at=6,45`
 메뉴를 건너뛰고 자동으로 달리며 화면과 프레임 시간을 남긴다. 자동 운전 중에는 기록을 저장하지 않는다.
 
-- `--map=coast|autumn|coal|loop|ground`, `--car=chadol|heukbeom|nalchi|sodam|maru`, `--manual`
+- `--map=coast|autumn|hangang|jeju|coal|loop|ground`, `--car=chadol|heukbeom|nalchi|sodam|maru`, `--manual`
+- `--sky=day|night|rain|rain_night` 시간과 날씨
 - `--drive` 드라이브 모드, `--view=chase|bumper|cockpit` 시점
 - `--solo` 타임어택, `--place=숫자` 출발 순위, `--seed=숫자` 랜드마크 배치 고정
 - `--tour=폴더` 랜드마크마다 한 장씩 찍기
@@ -93,6 +115,6 @@
 ## 더 다듬을 것
 
 - `assets/voice/`의 한국어·영어 음성은 Windows 음성 합성으로 만들었다. 같은 이름의 녹음으로 바꿀 수 있다.
-- 엔진음과 효과음은 코드로 만들었고, 배경 음악은 없다.
+- 엔진음, 효과음, 배경 음악은 모두 코드로 만들었다. 음악은 귀로 다듬지 않았으므로 어색한 곡은 `tools/make_music.js`에서 고친다.
 - `dev_splits`는 자동 운전 기록이다. 직접 달린 구간 기록으로 바꾸면 제한 시간이 더 잘 맞는다. `laps.csv`의 `splits` 열에 쌓인다.
 - 저장소가 공개되어 있으므로 실제 자동차 회사의 이름, 엠블럼, 고유한 외형은 넣지 않는다. 차 5대는 모두 가상의 차다.
