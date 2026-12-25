@@ -1,0 +1,39 @@
+{
+	"car": {
+		"mass": 1200.0,
+		"accel": 9.0,
+		"brake": 13.0,
+		"reverse_speed": 8.0,
+		"top_speed": 46.0,
+		"rear_drive": 0.6,
+		"steer_low_deg": 30.0,
+		"steer_high_deg": 9.0,
+		"steer_response": 5.0,
+		"grip_scale": 1.7,
+		"force_coupling": 0.5,
+		"spring": 26000.0,
+		"damper": 3800.0,
+		"body_roll": 0.3,
+		"wall_keep_graze": 0.95,
+		"wall_keep_head_on": 0.45
+	},
+	"drift": {
+		"min_speed": 11.0,
+		"entry_steer": 0.35,
+		"entry_time": 0.35,
+		"entry_rear_grip": 0.45,
+		"hold_rear_grip": 0.85,
+		"angle_coast_deg": 16.0,
+		"angle_power_deg": 38.0,
+		"hold_response": 5.0,
+		"counter_steer": 0.85,
+		"align_time": 0.3
+	},
+	"surfaces": {
+		"asphalt": {"grip": 1.00, "top_speed": 1.00, "slip_limit_deg": 6.0, "rumble": 0.03, "color": "4a4d55"},
+		"dirt": {"grip": 0.75, "top_speed": 0.97, "slip_limit_deg": 9.0, "rumble": 0.25, "color": "b07a45"},
+		"gravel": {"grip": 0.65, "top_speed": 0.94, "slip_limit_deg": 13.0, "rumble": 0.70, "color": "8f8a7d"},
+		"salt": {"grip": 0.60, "top_speed": 1.00, "slip_limit_deg": 10.0, "rumble": 0.10, "color": "e6ebee"},
+		"mud": {"grip": 0.50, "top_speed": 0.85, "slip_limit_deg": 12.0, "rumble": 0.45, "color": "5d4630"}
+	}
+}

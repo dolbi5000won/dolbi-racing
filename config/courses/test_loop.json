@@ -1,0 +1,56 @@
+{
+	"name": "조작감 시험 코스",
+	"half_width": 5.5,
+	"wall_offset": 8.0,
+	"segments": [
+		{
+			"type": "straight",
+			"length": 70,
+			"surface": "asphalt"
+		},
+		{
+			"type": "straight",
+			"length": 103.3501,
+			"surface": "dirt"
+		},
+		{
+			"type": "arc",
+			"radius": 60,
+			"turn_left_deg": 180,
+			"surface": "dirt"
+		},
+		{
+			"type": "straight",
+			"length": 40,
+			"surface": "dirt"
+		},
+		{
+			"type": "arc",
+			"radius": 40,
+			"turn_left_deg": 80,
+			"surface": "gravel"
+		},
+		{
+			"type": "straight",
+			"length": 26.2913,
+			"surface": "gravel"
+		},
+		{
+			"type": "arc",
+			"radius": 40,
+			"turn_left_deg": -80,
+			"surface": "gravel"
+		},
+		{
+			"type": "straight",
+			"length": 50,
+			"surface": "asphalt"
+		},
+		{
+			"type": "arc",
+			"radius": 14,
+			"turn_left_deg": 180,
+			"surface": "dirt"
+		}
+	]
+}
