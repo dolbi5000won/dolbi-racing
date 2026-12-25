@@ -4,22 +4,38 @@ extends Node3D
 
 var car: Vehicle
 var triangles := 0
-var _body: Node3D
+var _body: MeshInstance3D
 var _wheels: Array[Node3D] = []
 var _spin := 0.0
 var _last_speed := 0.0
 var _lean := Vector2.ZERO
+var _paint: ShaderMaterial
+var _interior: CarInterior
+
+## 운전석에 앉았는지. 겉 차체는 그림자만 남기고 실내를 보여 준다.
+var inside := false:
+	set(value):
+		inside = value
+		if inside and _interior == null:
+			_interior = CarInterior.new()
+			_interior.car = car
+			_interior.style = Tuning.spec()["style"]
+			_interior.paint = _paint
+			add_child(_interior)
+		if _interior:
+			_interior.visible = inside
+		_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if inside else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 func _ready() -> void:
 	var spec := Tuning.spec()
-	var paint := CarModel.paint_job(Color(str(spec["paint"])), Color(str(spec["accent"])))
-	_body = _part(CarModel.body_mesh(spec["style"]), paint)
+	_paint = CarModel.paint_job(Color(str(spec["paint"])), Color(str(spec["accent"])))
+	_body = _part(CarModel.body_mesh(spec["style"]), _paint)
 	for x: float in [-1.0, 1.0, -1.0, 1.0]:
-		_wheels.append(_part(CarModel.wheel_mesh(x), paint))
+		_wheels.append(_part(CarModel.wheel_mesh(x), _paint))
 
 
-func _part(mesh: ArrayMesh, paint: Material) -> Node3D:
+func _part(mesh: ArrayMesh, paint: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = paint

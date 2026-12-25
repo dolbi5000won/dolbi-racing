@@ -14,7 +14,7 @@ const CORNER := 0.05
 ## 이보다 먼 상대 차량은 간단한 모양으로 그린다.
 const FAR_FROM := 38.0
 
-## [색, (광택, 도색 자리)]. 광택: 0 무광, 1 도장(흙먼지가 묻음), 2 유리, 3 금속, 4 휠. 자리: 0 색 그대로, 1 차체 색, 2 포인트 색, 3 스스로 빛남.
+## [색, (광택, 도색 자리)]. 광택: 0 무광, 1 도장(흙먼지가 묻음), 2 유리, 3 금속, 4 휠, 5 실내, 6 거울. 자리: 0 색 그대로, 1 차체 색, 2 포인트 색, 3 스스로 빛남.
 const MAIN := [Color.WHITE, Vector2(1, 1)]
 const ACCENT := [Color.WHITE, Vector2(1, 2)]
 const GLASS := [Color("141d28"), Vector2(2, 0)]
@@ -23,6 +23,7 @@ const SEAM := [Color("0c0d10"), Vector2(0, 0)]
 const RUBBER := [Color("202022"), Vector2(0, 0)]
 const STEEL := [Color("a3a7ab"), Vector2(3, 0)]
 const CHROME := [Color("d5dae0"), Vector2(3, 0)]
+const MIRROR := [Color.WHITE, Vector2(6, 0)]
 const GOLD := [Color("e2b45c"), Vector2(4, 0)]
 const LAMP := [Color("fff3cf"), Vector2(2, 3)]
 const TAIL := [Color("d3141f"), Vector2(2, 3)]
@@ -33,7 +34,8 @@ const FLAP := [Color("b32a20"), Vector2(0, 0)]
 ## 숫자 획. 가로 0~1, 세로 0~1.
 const DIGITS := {
 	"0": [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0]], "1": [[0.2, 0.75, 0.6, 1, 0.6, 0]], "2": [[0, 1, 1, 1, 1, 0.55, 0, 0, 1, 0]],
-	"3": [[0, 1, 1, 1, 0.45, 0.58, 1, 0.5, 1, 0, 0, 0]], "4": [[0.7, 0, 0.7, 1, 0, 0.32, 1, 0.32]], "7": [[0, 1, 1, 1, 0.35, 0]],
+	"3": [[0, 1, 1, 1, 0.45, 0.58, 1, 0.5, 1, 0, 0, 0]], "4": [[0.7, 0, 0.7, 1, 0, 0.32, 1, 0.32]], "5": [[1, 1, 0, 1, 0, 0.55, 1, 0.55, 1, 0, 0, 0]],
+	"6": [[1, 1, 0, 1, 0, 0, 1, 0, 1, 0.5, 0, 0.5]], "7": [[0, 1, 1, 1, 0.35, 0]],
 	"8": [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0], [0, 0.5, 1, 0.5]],
 }
 
@@ -200,8 +202,22 @@ void fragment() {
 	ALBEDO = base * (1.0 - shine * 0.6);
 	if (kind == 3) around *= base * 1.3;
 	EMISSION = around * shine + (slot == 3 ? base * 0.45 : vec3(0.0));
-	ROUGHNESS = kind == 0 ? 0.95 : 0.28;
-	SPECULAR = kind == 0 ? 0.1 : 0.5;
+	ROUGHNESS = (kind == 0 || kind == 5) ? 0.95 : 0.28;
+	SPECULAR = (kind == 0 || kind == 5) ? 0.1 : 0.5;
+	if (kind == 5) {  // 지붕 그늘 속이라 창으로 들어온 빛을 흉내 낸다. 위와 앞을 보는 면이 밝다.
+		vec3 way = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		ALBEDO = base * 0.3;  // 창틀 틈으로 샌 햇빛이 번쩍이지 않게 한다
+		EMISSION += base * (0.52 + 0.30 * way.y + 0.10 * abs(way.x));
+	}
+	if (kind == 6) {  // 거울에 비친 하늘, 산, 땅
+		float turn = atan(mirror.x, mirror.z);
+		float ridge = 0.055 + 0.025 * sin(turn * 9.0) + 0.012 * sin(turn * 23.0 + 1.0);
+		vec3 view = mirror.y > ridge ? sky : mix(vec3(0.30, 0.46, 0.34), vec3(0.52, 0.66, 0.66), smoothstep(0.0, ridge, mirror.y));
+		if (mirror.y < 0.0) view = mix(vec3(0.46, 0.50, 0.36), vec3(0.33, 0.33, 0.35), smoothstep(0.0, -0.09, mirror.y));
+		ALBEDO = vec3(0.0);
+		EMISSION = view * 0.85;
+		SPECULAR = 0.0;
+	}
 }"
 	var m := ShaderMaterial.new()
 	m.shader = _shader
@@ -312,13 +328,27 @@ static func _stations(hull: Hull, full: bool) -> Array[float]:
 	return result
 
 
-## 옆면, 둥근 어깨, 보닛과 트렁크로 이어지는 겉판.
-static func _shell(b: MeshBatch, hull: Hull, look: Dictionary, full: bool) -> void:
+## 운전석에서 보이는 겉모습: 앞유리 앞쪽의 차체, 와이퍼, 사이드 미러.
+static func front_half(b: MeshBatch, style: String, eye: Vector3) -> void:
+	var look: Dictionary = STYLES[style]
+	var hull := Hull.new(look["body"])
+	_shell(b, hull, look, true, look["base"][0].z + 0.08)
+	for i in b.verts.size():  # 그림자만 남긴 겉 차체와 겹쳐 줄무늬가 생기지 않게 살짝 띄운다
+		b.verts[i].y += 0.012
+	_hood_lines(b, hull)
+	if look["scoop"]:
+		_hood_vents(b, hull)
+	_wipers(b, look)
+	_mirrors(b, look, eye)
+
+
+## 옆면, 둥근 어깨, 보닛과 트렁크로 이어지는 겉판. until보다 뒤쪽은 만들지 않는다.
+static func _shell(b: MeshBatch, hull: Hull, look: Dictionary, full: bool, until := INF) -> void:
 	var rows: Array = [0.0, 0.14, 0.28, 0.42, 0.55, 0.70, 0.85, 1.0] if full else [0.0, 0.14, 0.42, 0.55, 1.0]
 	var bends: Array = [30.0, 60.0, 90.0] if full else [90.0]
 	var across: Array = [0.8, 0.6, 0.42, 0.34, 0.17, 0.0] if full else [0.42, 0.0]
 	var stripe: String = look["stripe"]
-	var zs := _stations(hull, full)
+	var zs: Array[float] = _stations(hull, full).filter(func(z: float) -> bool: return z <= until)
 	var before: Array = []
 	var before_n: Array = []
 	for i in zs.size():
@@ -485,15 +515,26 @@ static func _cabin(b: MeshBatch, look: Dictionary, full: bool) -> void:
 	for side: float in [-1.0, 1.0]:
 		for i in 3:  # 빗물받이
 			_rod(b, roof[i] * Vector3(side, 1, 1), roof[i + 1] * Vector3(side, 1, 1), 0.014, TRIM)
-		# 와이퍼
-		var foot: Vector3 = (base[0] as Vector3) * Vector3(0.75 * side - 0.12, 1, 1) + Vector3(0, 0.02, -0.02)
-		var tip: Vector3 = (base[0] as Vector3).lerp(roof[0], 0.42) * Vector3(0.45 * side - 0.35, 1, 1) + Vector3(0, 0.045, -0.055)
-		_rod(b, foot, tip, 0.009, TRIM)
+	_wipers(b, look)
 	var top: float = roof[1].y + 0.03
 	if look["scoop"]:
 		b.rounded_box(_at(0, top + 0.035, 0.20), Vector3(0.40, 0.09, 0.36), 0.035, _use(b, MAIN))
 		b.rounded_box(_at(0, top + 0.04, 0.03), Vector3(0.33, 0.05, 0.04), 0.01, _use(b, SEAM))
 	_rod(b, Vector3(0.3, top, roof[2].z), Vector3(0.36, top + 0.42, float(roof[2].z) + 0.22), 0.006, TRIM)
+
+
+static func _wipers(b: MeshBatch, look: Dictionary) -> void:
+	var foot: Vector3 = look["base"][0]
+	for side: float in [-1.0, 1.0]:
+		_rod(b, foot * Vector3(0.75 * side - 0.12, 1, 1) + Vector3(0, 0.02, -0.02),
+			foot.lerp(look["roof"][0], 0.42) * Vector3(0.45 * side - 0.35, 1, 1) + Vector3(0, 0.045, -0.055), 0.009, TRIM)
+
+
+static func _hood_vents(b: MeshBatch, hull: Hull) -> void:
+	for x: float in [-0.40, 0.40]:
+		for k in 4:
+			var z := -1.42 + k * 0.075
+			b.rounded_box(Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(x, hull.top(z, 0.40) + 0.004, z)), Vector3(0.20, 0.012, 0.05), 0.005, _use(b, SEAM))
 
 
 static func _front(b: MeshBatch, hull: Hull, look: Dictionary, full: bool) -> void:
@@ -523,10 +564,8 @@ static func _front(b: MeshBatch, hull: Hull, look: Dictionary, full: bool) -> vo
 		# 견인 고리와 보닛 핀
 		b.lathe(Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0.36 * x, -0.27, -2.03)), [Vector2(-0.01, 0.028), Vector2(-0.01, 0.045), Vector2(0.01, 0.045), Vector2(0.01, 0.028)], 10, _use(b, FLAP))
 		b.lathe(Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(0.42 * x, hull.top(-1.68, 0.42), -1.68)), [Vector2(0.0, 0.022), Vector2(0.008, 0.02), Vector2(0.01, 0.0)], 10, _use(b, CHROME))
-		if look["scoop"]:  # 보닛 방열구
-			for k in 4:
-				var z := -1.42 + k * 0.075
-				b.rounded_box(Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0.40 * x, hull.top(z, 0.40) + 0.004, z)), Vector3(0.20, 0.012, 0.05), 0.005, _use(b, SEAM))
+	if look["scoop"]:
+		_hood_vents(b, hull)
 	var pods: int = look["pods"]
 	var bar := lamp + 0.09
 	_rod(b, Vector3(-0.15 * pods, bar, -2.0), Vector3(0.15 * pods, bar, -2.0), 0.014, TRIM)
@@ -651,10 +690,8 @@ static func _panel_lines(b: MeshBatch, hull: Hull, look: Dictionary) -> void:
 			var p := hull.side(z1 - 0.10, high - 0.09, 0.012) * Vector3(s, 1, 1)
 			b.rounded_box(Transform3D(Basis.IDENTITY, p), Vector3(0.026, 0.028, 0.13), 0.01, _use(b, TRIM))
 	_line(b, hull, [Vector2(-1.80, 0.0), Vector2(-0.70, hull.at(-0.7)[4] - 0.13)] if look["stripe"] == "none" else [Vector2(-0.80, hull.at(-0.8)[4] - 0.06), Vector2(-0.80, -0.17)], 0.004, SEAM)
-	for z: float in [-0.90, 1.60]:  # 보닛 뒤와 트렁크 앞
-		_top_line(b, hull, Vector2(-0.62, z), Vector2(0.62, z))
-	for x: float in [-0.62, 0.62]:
-		_top_line(b, hull, Vector2(x, -0.90), Vector2(x, -1.86))
+	_hood_lines(b, hull)
+	_top_line(b, hull, Vector2(-0.62, 1.60), Vector2(0.62, 1.60))
 	# 옆면 무늬
 	match look["stripe"]:
 		"slash":
@@ -709,6 +746,12 @@ static func _line(b: MeshBatch, hull: Hull, points: Array, half: float, ink: Arr
 					hull.side(to.x + over.x, to.y + over.y, out) * m, hull.side(to.x - over.x, to.y - over.y, out) * m, color)
 
 
+static func _hood_lines(b: MeshBatch, hull: Hull) -> void:
+	_top_line(b, hull, Vector2(-0.62, -0.90), Vector2(0.62, -0.90))
+	for x: float in [-0.62, 0.62]:
+		_top_line(b, hull, Vector2(x, -0.90), Vector2(x, -1.86))
+
+
 static func _top_line(b: MeshBatch, hull: Hull, from: Vector2, to: Vector2) -> void:
 	var color := _use(b, SEAM)
 	var over := (to - from).orthogonal().normalized() * 0.004
@@ -719,14 +762,27 @@ static func _top_line(b: MeshBatch, hull: Hull, from: Vector2, to: Vector2) -> v
 		b.quad(p[0], p[1], p[2], p[3], color)
 
 
-static func _trimmings(b: MeshBatch, hull: Hull, look: Dictionary) -> void:
+## 눈에서 볼 때 뒤쪽 지평선이 비치는 거울의 방향.
+static func mirror_basis(at: Vector3, eye: Vector3) -> Basis:
+	return Basis.looking_at(-((eye - at).normalized() + Vector3(0, 0.02, 1.0).normalized()))
+
+
+## eye를 주면 거울을 운전자의 눈에 맞춰 돌린다.
+static func _mirrors(b: MeshBatch, look: Dictionary, eye := Vector3.ZERO) -> void:
 	var foot: Vector3 = look["base"][0]
 	for x: float in [-1.0, 1.0]:
-		# 사이드 미러
 		var arm := Vector3((foot.x + 0.02) * x, foot.y + 0.07, foot.z + 0.20)
 		_rod(b, arm, arm + Vector3(0.12 * x, 0.03, 0), 0.014, TRIM)
-		b.rounded_box(Transform3D(Basis(Vector3.UP, 0.12 * x), arm + Vector3(0.17 * x, 0.05, 0)), Vector3(0.17, 0.11, 0.09), 0.03, _use(b, MAIN))
-		b.box(Transform3D(Basis(Vector3.UP, 0.12 * x), arm + Vector3(0.17 * x, 0.05, 0.046)), Vector3(0.135, 0.08, 0.004), _use(b, CHROME))
+		var case := Transform3D(Basis(Vector3.UP, 0.12 * x), arm + Vector3(0.17 * x, 0.05, 0))
+		if eye != Vector3.ZERO:
+			case.basis = mirror_basis(case.origin, eye)
+		b.rounded_box(case, Vector3(0.17, 0.11, 0.09), 0.03, _use(b, MAIN))
+		b.box(case.translated_local(Vector3(0, 0, 0.046)), Vector3(0.135, 0.08, 0.004), _use(b, CHROME if eye == Vector3.ZERO else MIRROR))
+
+
+static func _trimmings(b: MeshBatch, hull: Hull, look: Dictionary) -> void:
+	_mirrors(b, look)
+	for x: float in [-1.0, 1.0]:
 		# 흙받이
 		for z: float in [-0.83, 1.68]:
 			b.box(Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0.79 * x, -0.33, z)), Vector3(0.25, 0.25, 0.012), _use(b, FLAP))

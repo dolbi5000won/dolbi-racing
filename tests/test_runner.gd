@@ -17,7 +17,8 @@ func _ready() -> void:
 		"race_coast": _suite_race.bind(0, 70.0), "race_autumn": _suite_race.bind(1, 80.0), "race_coal": _suite_race.bind(2, 90.0),
 		"cars": _suite_cars, "gearbox": _suite_gearbox,
 		"chaos_coast": _suite_chaos.bind(0), "chaos_autumn": _suite_chaos.bind(1), "chaos_coal": _suite_chaos.bind(2),
-		"robust": _suite_robust,
+		"robust": _suite_robust, "drive": _suite_drive,
+		"drive_coast": _suite_drive_road.bind(0), "drive_autumn": _suite_drive_road.bind(1), "drive_coal": _suite_drive_road.bind(2),
 		"novice_coast": _suite_novice.bind(0), "novice_autumn": _suite_novice.bind(1), "novice_coal": _suite_novice.bind(2)}
 	var wanted := OS.get_cmdline_user_args()
 	for suite in suites:
@@ -572,6 +573,126 @@ func _suite_robust() -> void:
 func _write_file(file_name: String, text: String) -> void:
 	var file := FileAccess.open(SaveData.root + file_name, FileAccess.WRITE)
 	file.store_string(text)
+
+
+## 드라이브 모드: 메뉴, 시점, 둘러보기, 편한 운전, 다음 길.
+func _suite_drive() -> void:
+	SaveData.settings["manual"] = true
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	await _run(0.1)
+	_press(game, "드라이브")
+	_press(game, "염전 해안길")
+	_press(game, "소담")
+	await _run(0.3)
+	_check("드라이브: 차를 고르면 신호 없이 바로 출발", game._race.can_drive() and not game._race.timed and game._race.rivals.list.is_empty() and Tuning.selected == "sodam")
+	_check("드라이브: 자동 변속이고, 저장한 변속 설정은 그대로", not game._car.manual and SaveData.settings["manual"])
+	var visual: CarVisual = game._visual
+	_check("드라이브: 운전석에서 시작", game._camera.view == ChaseCamera.View.COCKPIT and visual._interior.visible)
+	_key(KEY_UP, true)
+	await _run(4.0)
+	_check("드라이브: 부드럽게 가속", game._car.forward_speed > 6.0 and game._car.forward_speed < 17.0, "4초에 %.0fkm/h" % (game._car.forward_speed * 3.6))
+	_key(KEY_LEFT, true)
+	await _run(0.4)
+	_check("운전석: 왼쪽으로 꺾으면 핸들도 왼쪽으로 돎", visual._interior.wheel_turn() > 0.1, "%.0f도" % rad_to_deg(visual._interior.wheel_turn()))
+	_key(KEY_UP, false)
+	await _run(0.3)
+	_check("드라이브: 꺾은 채 가속을 떼도 미끄러지지 않음", not game._car.is_drifting() and absf(game._car.slip_angle) < deg_to_rad(8.0), "%.1f도" % rad_to_deg(game._car.slip_angle))
+	_key(KEY_LEFT, false)
+	_key(KEY_Z, true)
+	await _run(1.5)
+	var facing: Vector3 = game._car.global_basis.inverse() * -game._camera.global_basis.z
+	_check("운전석: Z로 왼쪽을 봄", facing.x < -0.8, str(facing))
+	_key(KEY_Z, false)
+	var seen: Array = []
+	for i in 3:
+		_key(KEY_C, true)
+		_key(KEY_C, false)
+		await _run(0.1)
+		seen.append(game._camera.view)
+		_check("시점 %d: 실내는 운전석에서만 보임" % game._camera.view, visual._interior.visible == (game._camera.view == ChaseCamera.View.COCKPIT))
+	_check("시점: C로 세 가지를 돌아 제자리로", seen == [ChaseCamera.View.CHASE, ChaseCamera.View.BUMPER, ChaseCamera.View.COCKPIT], str(seen))
+	# 멈춰서 구경하거나 되돌아가도 억지로 돌려놓지 않는다.
+	_key(KEY_DOWN, true)
+	await _run(9.0)
+	_key(KEY_DOWN, false)
+	_check("드라이브: 후진해도 되돌리지 않음", game._race._rescues == 0 and game._car.forward_speed < -1.0, "%.0fkm/h" % (game._car.forward_speed * 3.6))
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check("드라이브: 일시 정지에 다음 길로", _titles(game).contains("다음 길로"), _titles(game))
+	_press(game, "다음 길로")
+	await _run(0.3)
+	_check("드라이브: 다음 길로 넘어감", game._race.course.id == "autumn" and not get_tree().paused and not game._menu.visible)
+	_start(game, Session.Mode.TIME_ATTACK, 0)
+	await _run(0.2)
+	_check("시점: 드라이브와 경기를 따로 기억", game._camera.view == ChaseCamera.View.CHASE and not game._car.relaxed)
+	game.free()
+	SaveData.settings["manual"] = false
+
+
+## 자동 운전으로 길 하나를 끝까지. 다음 길로 저절로 이어져야 한다.
+func _suite_drive_road(course: int) -> void:
+	var label: String = Session.COURSES[course]["name"]
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	_start(game, Session.Mode.DRIVE, course, "nalchi")
+	await _run(0.2)
+	for node in game._world.get_children():
+		if node is PlayerInput:
+			node.free()
+	var pilot := Autopilot.new()
+	pilot.course = game._race.course
+	pilot.car = game._car
+	pilot.race = game._race
+	game._world.add_child(pilot)
+	var car: Vehicle = game._car
+	var race: Race = game._race
+	var hits := [0, 0]
+	car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
+	var fastest := 0.0
+	var slowest := INF
+	var pull := 0.0
+	var slid := 0.0
+	var names := {}
+	var seconds := 0.0
+	while race.phase == Race.Phase.RACING and seconds < 300.0:
+		await get_tree().physics_frame
+		seconds += 1.0 / TICKS
+		fastest = maxf(fastest, car.forward_speed)
+		pull = maxf(pull, absf(car.angular_velocity.y * car.forward_speed))
+		slid = maxf(slid, absf(car.slip_angle))
+		if seconds > 6.0:
+			slowest = minf(slowest, car.forward_speed)
+		names[game._race_hud.sight_ahead()] = true
+	_check("%s 드라이브: 끝까지 벽에 닿지 않고 달림" % label, race.phase == Race.Phase.FINISHED and hits[0] == 0, "%.0f초, 벽 %d회" % [seconds, hits[0]])
+	_check("%s 드라이브: 시속 25~85km를 지킴" % label, fastest < 85.0 / 3.6 and slowest > 25.0 / 3.6, "%.0f~%.0fkm/h" % [slowest * 3.6, fastest * 3.6])
+	_check("%s 드라이브: 쏠림과 미끄러짐이 작음" % label, pull < 11.0 and slid < deg_to_rad(10.0), "%.1fm/s², %.1f도" % [pull, rad_to_deg(slid)])
+	_check("%s 드라이브: 지나는 명소를 모두 알려 줌" % label, names.size() >= game._scenery.stops().size(), "%s" % [names.keys()])
+	await _run(DriveHud.FADE + 0.6)
+	_check("%s 드라이브: 다음 길로 저절로 이어짐" % label, game._race.course.id == Session.COURSES[(course + 1) % 3]["id"] and game._race.can_drive() and game._car.linear_velocity.length() < 3.0)
+	game.free()
+	# 반응이 늦고 가끔 엉뚱하게 꺾는 사람
+	var calm := _race_world(course)
+	calm.cruise = true
+	calm.timed = false
+	for r in calm.rivals.list:
+		r.node.free()
+	calm.rivals.list.clear()
+	calm.rivals.count = 0
+	calm.start()
+	var easy := EasyDrive.new()
+	easy.course = calm.course
+	easy.car = _car
+	_world.add_child(easy)
+	var n := _add_novice(calm, 0.9, 5)
+	_car.wall_hit.connect(func(_s: float) -> void: hits[1] += 1)
+	var ticks := 0
+	while calm.phase == Race.Phase.RACING and ticks < 300 * TICKS:
+		await get_tree().physics_frame
+		ticks += 1
+	_check("%s 드라이브: 서툴러도 벽에 거의 닿지 않고 끝까지" % label, calm.phase == Race.Phase.FINISHED and hits[1] <= 3 and calm._rescues == 0, "%.0f초, 벽 %d회, 실수 간격 %.0f초" % [ticks / float(TICKS), hits[1], n.mistake_every])
 
 
 func _suite_laps() -> void:

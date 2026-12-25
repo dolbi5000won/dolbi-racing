@@ -48,6 +48,8 @@ var brake := 0.0
 ## 수동 변속. 알맞은 단을 쓰면 자동보다 조금 빠르고, 틀리면 느리다.
 var manual := false
 var gear := 0
+## 드라이브 모드. 가속을 떼거나 제동해도 드리프트에 들어가지 않고, 자동 변속이 일찍 단을 올린다.
+var relaxed := false
 
 var wheels: Array[Wheel] = []
 var state := State.GRIP
@@ -195,9 +197,10 @@ func _update_gear(dt: float) -> void:
 	_shift_timer = maxf(_shift_timer - dt, 0.0)
 	if manual:
 		return
-	if gear < GEARS.size() - 1 and forward_speed > _gear_top(gear):
+	var early := 0.62 if relaxed else 1.0
+	if gear < GEARS.size() - 1 and forward_speed > _gear_top(gear) * early:
 		gear += 1
-	elif gear > 0 and forward_speed < _gear_top(gear - 1) * 0.88:
+	elif gear > 0 and forward_speed < _gear_top(gear - 1) * 0.88 * early:
 		gear -= 1
 
 
@@ -254,7 +257,7 @@ func _update_drift_state(speed: float, dt: float) -> void:
 	match state:
 		State.GRIP:
 			var slid_out := absf(slip_angle) > deg_to_rad(14.0) and steering
-			if speed > d["min_speed"] and grounded_count() >= 3 and steering and (_trigger_time > 0.0 or slid_out):
+			if not relaxed and speed > d["min_speed"] and grounded_count() >= 3 and steering and (_trigger_time > 0.0 or slid_out):
 				_trigger_time = 0.0
 				_set_state(State.DRIFT)
 		State.DRIFT:
@@ -276,13 +279,17 @@ func _set_state(next: State) -> void:
 
 func _update_front_angle(speed: float) -> void:
 	if state == State.GRIP:
-		var t := clampf(speed / Tuning.car["top_speed"], 0.0, 1.0)
-		var limit := lerpf(Tuning.car["steer_low_deg"], Tuning.car["steer_high_deg"], sqrt(t))
-		front_angle = steer * deg_to_rad(limit)
+		front_angle = steer * steer_limit(speed)
 	else:
 		# 앞바퀴를 진행 방향으로 돌려 주는 자동 반대 조향 위에 플레이어 조향을 더한다.
 		front_angle = slip_angle * Tuning.drift["counter_steer"] + steer * deg_to_rad(12.0)
 	front_angle = clampf(front_angle, -MAX_FRONT_ANGLE, MAX_FRONT_ANGLE)
+
+
+## 접지 상태에서 핸들을 끝까지 꺾었을 때의 앞바퀴 각도. 빠를수록 작다.
+func steer_limit(speed: float) -> float:
+	var t := clampf(speed / Tuning.car["top_speed"], 0.0, 1.0)
+	return deg_to_rad(lerpf(Tuning.car["steer_low_deg"], Tuning.car["steer_high_deg"], sqrt(t)))
 
 
 func _apply_wheel_forces(w: Wheel, up: Vector3, fwd: Vector3, dt: float) -> void:

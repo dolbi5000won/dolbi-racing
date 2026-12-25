@@ -13,6 +13,8 @@ const NOISE := {
 }
 
 var car: Vehicle
+## 드라이브에서는 엔진을 낮춰 바람과 파도 소리가 들리게 한다.
+var calm := false
 var _engine: AudioStreamPlayer
 var _skid: AudioStreamPlayer
 var _surfaces: Dictionary[String, AudioStreamPlayer] = {}
@@ -32,7 +34,7 @@ func _ready() -> void:
 func _physics_process(dt: float) -> void:
 	var speed := car.linear_velocity.length()
 	_engine.pitch_scale = move_toward(_engine.pitch_scale, 0.7 + car.revs() * 1.5 + car.throttle * 0.1, 6.0 * dt)
-	_engine.volume_db = lerpf(-21.0, -14.0, car.throttle)
+	_engine.volume_db = lerpf(-21.0, -14.0, car.throttle) - (9.0 if calm else 0.0)
 
 	var moving := clampf(speed / 25.0, 0.0, 1.0)
 	for surface in _surfaces:

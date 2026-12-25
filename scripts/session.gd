@@ -2,9 +2,9 @@ class_name Session
 extends RefCounted
 ## 한 번의 도전: 어떤 방식으로, 어떤 차로, 몇 번째 코스를 달리는지와 그동안의 결과.
 
-enum Mode { CHAMPIONSHIP, TIME_ATTACK, PRACTICE }
+enum Mode { CHAMPIONSHIP, TIME_ATTACK, PRACTICE, DRIVE }
 
-const MODE_NAMES := ["챔피언십", "타임어택", "연습"]
+const MODE_NAMES := ["챔피언십", "타임어택", "연습", "드라이브"]
 const COURSES := [
 	{"id": "coast", "name": "염전 해안길", "path": "res://config/courses/salt_coast.json", "note": "흙 · 소금 · 아스팔트\n넓은 코너에서 길게 미끄러지기"},
 	{"id": "autumn", "name": "단풍 고갯길", "path": "res://config/courses/autumn_pass.json", "note": "자갈 · 진흙 · 아스팔트\n노면이 바뀌는 곳에서 속도 맞추기"},
@@ -53,8 +53,11 @@ func has_next() -> bool:
 	return mode == Mode.CHAMPIONSHIP and results.size() == course + 1 and course + 1 < COURSES.size()
 
 
-## 이번 순위가 다음 코스의 출발 순위가 된다.
+## 이번 순위가 다음 코스의 출발 순위가 된다. 드라이브는 세 길을 끝없이 돈다.
 func advance() -> void:
+	if mode == Mode.DRIVE:
+		course = (course + 1) % COURSES.size()
+		return
 	start_place = results[course]["place"]
 	course += 1
 

@@ -50,6 +50,13 @@ static func create(parent: Node3D, course: Course, luck_seed: int) -> CourseScen
 	return s
 
 
+## 길을 따라 지나치는 랜드마크만 가까운 차례로. 먼 산처럼 자리가 없는 것은 뺀다.
+func stops() -> Array:
+	var list := placed.filter(func(p: Array) -> bool: return p[1] > 0.0 and p[0] != "한라산")
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+	return list
+
+
 func _build() -> void:
 	pass
 

@@ -15,10 +15,12 @@ var _timer: LapTimer
 var _race: Race
 var _ghost: Ghost
 var _scenery: CourseScenery
-var _race_hud: RaceHud
+var _race_hud: CanvasLayer  # RaceHud 또는 DriveHud. 둘 다 restart()가 있다.
+var _visual: CarVisual
 var _menu := Menu.new()
 var _spawn := Transform3D.IDENTITY
-var _bumper := false
+## 고른 시점. 드라이브와 경기를 따로 기억한다.
+var _views := {true: ChaseCamera.View.COCKPIT, false: ChaseCamera.View.CHASE}
 var _flipped_time := 0.0
 var _tuning: TuningPanel
 
@@ -79,6 +81,10 @@ func _start_from_args() -> void:
 		s.mode = Session.Mode.PRACTICE
 	elif _args.has("solo"):
 		s.mode = Session.Mode.TIME_ATTACK
+	elif _args.has("drive"):
+		s.mode = Session.Mode.DRIVE
+	if _args.has("view"):
+		_views[s.mode == Session.Mode.DRIVE] = ["chase", "bumper", "cockpit"].find(_args["view"])
 	start_session(s)
 
 
@@ -119,9 +125,9 @@ func _load_world() -> void:
 	add_child(_world)
 	_car = Vehicle.new()
 	_car.manual = _session.manual
-	var visual := CarVisual.new()
-	visual.car = _car
-	_car.add_child(visual)
+	_visual = CarVisual.new()
+	_visual.car = _car
+	_car.add_child(_visual)
 	var course: Course = null
 	if _session.place()["path"] != "":
 		course = Course.load_file(_session.place()["path"])
@@ -138,6 +144,12 @@ func _load_world() -> void:
 		_spawn = Transform3D(Basis.IDENTITY, Vector3(-50, Vehicle.SPAWN_HEIGHT, 0))
 	_world.add_child(_car)
 	_car.respawn(_spawn)
+	_camera = ChaseCamera.new()
+	_camera.car = _car
+	_camera.eye = CarInterior.eye(Tuning.spec()["style"])
+	_world.add_child(_camera)
+	_camera.make_current()
+	_show_view()
 	if course and not course.closed:
 		_add_race(course)
 	elif course:
@@ -157,13 +169,14 @@ func _load_world() -> void:
 		input.car = _car
 		input.race = _race
 		_world.add_child(input)
-	_camera = ChaseCamera.new()
-	_camera.car = _car
-	_camera.bumper = _bumper
-	_world.add_child(_camera)
-	_camera.make_current()
+	if _is_drive():
+		var easy := EasyDrive.new()
+		easy.course = course
+		easy.car = _car
+		_world.add_child(easy)
 	var audio := CarAudio.new()
 	audio.car = _car
+	audio.calm = _is_drive()
 	_world.add_child(audio)
 	var effects := CarEffects.new()
 	effects.car = _car
@@ -173,6 +186,15 @@ func _load_world() -> void:
 		hud.car = _car
 		hud.timer = _timer
 		_world.add_child(hud)
+
+
+func _is_drive() -> bool:
+	return _session.mode == Session.Mode.DRIVE
+
+
+func _show_view() -> void:
+	_camera.view = _views[_is_drive()]
+	_visual.inside = _camera.view == ChaseCamera.View.COCKPIT
 
 
 func _add_race(course: Course) -> void:
@@ -187,8 +209,9 @@ func _add_race(course: Course) -> void:
 	_race.car = _car
 	_race.rivals = rivals
 	_race.timed = _session.has_rivals()
-	_race.mode_name = ["championship", "time_attack", "practice"][_session.mode]
-	_race.log_enabled = SaveData.enabled
+	_race.mode_name = ["championship", "time_attack", "practice", "drive"][_session.mode]
+	_race.cruise = _is_drive()
+	_race.log_enabled = SaveData.enabled and not _is_drive()  # 완주율을 셀 때 섞이지 않게 한다
 	_world.add_child(_race)
 	_race.ended.connect(_on_race_ended.bind(_race))
 	_race.rescued.connect(func() -> void: _camera.snap())
@@ -200,14 +223,40 @@ func _add_race(course: Course) -> void:
 	var sound := RaceSound.new()
 	sound.race = _race
 	_world.add_child(sound)
-	_race_hud = RaceHud.new()
-	_race_hud.race = _race
-	_race_hud.car = _car
-	_race_hud.sound = sound
+	_race_hud = _drive_hud() if _is_drive() else _make_race_hud(sound)
 	_world.add_child(_race_hud)
 
 
+func _make_race_hud(sound: RaceSound) -> RaceHud:
+	var hud := RaceHud.new()
+	hud.race = _race
+	hud.car = _car
+	hud.sound = sound
+	return hud
+
+
+func _drive_hud() -> DriveHud:
+	var hud := DriveHud.new()
+	hud.race = _race
+	hud.car = _car
+	hud.camera = _camera
+	hud.sights = _scenery.stops()
+	return hud
+
+
+## 드라이브에서 길 끝에 닿으면 화면이 어두워진 뒤 다음 길로 이어진다.
+func _next_road(race: Race) -> void:
+	(_race_hud as DriveHud).leave()
+	await get_tree().create_timer(DriveHud.FADE + 0.1, false).timeout
+	if is_instance_valid(race) and race == _race and race.phase == Race.Phase.FINISHED:
+		_session.advance()
+		_load_world.call_deferred()
+
+
 func _on_race_ended(finished: bool, race: Race) -> void:
+	if _is_drive():
+		_next_road(race)
+		return
 	var note := ""
 	if finished and _session.mode == Session.Mode.TIME_ATTACK:
 		var before: Dictionary = SaveData.best.get(race.course.id, {})
@@ -241,8 +290,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pause"):
 		_pause()
 	elif event.is_action_pressed("camera"):
-		_bumper = not _bumper
-		_camera.bumper = _bumper
+		_views[_is_drive()] = (_views[_is_drive()] + 1) % ChaseCamera.View.size()
+		_show_view()
 	elif event.is_action_pressed("tuning") and (OS.has_feature("editor") or _args.has("tuning")):
 		_tuning.visible = not _tuning.visible
 
@@ -253,7 +302,7 @@ func _pause() -> void:
 	get_tree().paused = true
 	if _race:
 		_race_hud.hide()
-	_menu.show_pause()
+	_menu.show_pause(_is_drive())
 
 
 ## 다른 창으로 넘어가면 멈춘다. 끝낼 때는 정상 종료를 적어, 갑자기 꺼진 경우와 구별한다.

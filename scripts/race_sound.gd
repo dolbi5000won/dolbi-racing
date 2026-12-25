@@ -21,6 +21,8 @@ func _ready() -> void:
 	_add("bump", _tone([95.0], 0.12), -4.0)
 	var waves := _add("waves", _waves(), -20.0 if race.course.scenery == "coast" else -29.0)  # 산에서는 바람 소리로 쓴다
 	waves.play()
+	if race.cruise:
+		return
 	race.counted.connect(func(n: int) -> void: _players["high" if n == 0 else "low"].play())
 	race.checkpoint_passed.connect(func(_i: int, _b: float) -> void: _players["gate"].play())
 	race.ended.connect(func(finished: bool) -> void: _players["win" if finished else "lose"].play())

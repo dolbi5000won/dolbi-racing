@@ -32,7 +32,7 @@ func take_shots(path: String, times: PackedStringArray) -> void:
 		await get_tree().process_frame
 	if game._scenery:
 		print("랜드마크: ", game._scenery.placed)
-	print("25ms를 넘은 프레임 %d/%d: " % [slow.size(), frames.size()], slow)
+	print("25ms를 넘은 프레임 %d/%d: " % [slow.size(), frames.size()], slow.slice(0, 12))
 	frames.sort()
 	gpu.sort()
 	print("화면 %s | 중앙값 %.1fms, 느린 1%% %.1fms, GPU 중앙값 %.1f 느린 1%% %.1fms, 그리기 %d" % [
@@ -46,8 +46,7 @@ func take_shots(path: String, times: PackedStringArray) -> void:
 func tour(folder: String) -> void:
 	while not game._scenery or not game._race:
 		await get_tree().process_frame
-	var stops: Array = game._scenery.placed.filter(func(p: Array) -> bool: return p[1] > 0.0 and p[0] != "한라산")
-	stops.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+	var stops: Array = game._scenery.stops()
 	for i in stops.size():
 		var far: float = 210.0 if "타워" in stops[i][0] else (0.0 if "한강" in stops[i][0] else 80.0)
 		while game._race.rivals.player.x < stops[i][1] - far and game._race.phase != Race.Phase.FINISHED:

@@ -21,6 +21,8 @@ var rivals: Rivals
 var log_enabled := true
 ## 타임어택과 연습은 제한 시간이 없다.
 var timed := true
+## 드라이브: 출발 신호와 체크포인트 없이 바로 달리고, 길 끝에서만 알린다.
+var cruise := false
 var mode_name := ""
 
 var phase := Phase.COUNTDOWN
@@ -60,6 +62,8 @@ func start() -> void:
 	_last_number = 4
 	rivals.reset()
 	position = rivals.player_position()
+	if cruise:
+		phase = Phase.RACING
 
 
 ## 달리던 중에 그만둘 때(다시 출발, 메뉴로) 어디까지 갔는지 남긴다.
@@ -69,10 +73,12 @@ func give_up(event: String) -> void:
 
 
 func can_drive() -> bool:
-	return phase == Phase.RACING
+	return phase == Phase.RACING or (cruise and phase == Phase.FINISHED)
 
 
 func gates() -> Array[float]:
+	if cruise:
+		return [course.finish]
 	return course.checkpoints + ([course.finish] as Array[float])
 
 
@@ -105,7 +111,9 @@ func _physics_process(dt: float) -> void:
 func _watch_progress(dt: float) -> void:
 	if phase != Phase.RACING:
 		return
-	if rivals.player.x > _farthest + RESCUE_METERS:
+	# 드라이브에서는 되돌아가거나 옆길로 새도 되므로, 정말 움직이지 못할 때만 돕는다.
+	var moving := cruise and car.linear_velocity.length() > 1.5
+	if moving or rivals.player.x > _farthest + RESCUE_METERS:
 		_farthest = rivals.player.x
 		_stalled = 0.0
 	elif car.throttle > 0.3 or car.brake > 0.3:
@@ -128,7 +136,7 @@ func is_wrong_way() -> bool:
 func _pass_gate() -> void:
 	splits.append(elapsed - _split_start)
 	_split_start = elapsed
-	if splits.size() > course.checkpoints.size():
+	if splits.size() >= gates().size():
 		_end(Phase.FINISHED)
 		return
 	var bonus := course.dev_splits[splits.size()] * Tuning.time_margin

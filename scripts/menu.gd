@@ -79,6 +79,7 @@ func show_title() -> void:
 		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "세 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
 		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
 		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
+		["드라이브", _pick_mode.bind(Session.Mode.DRIVE), "운전석에 앉아 제한 시간 없이 편하게 달린다.\n굽은 길에서는 알아서 속도를 줄이고, 길이 끝나면 다음 길로 이어진다."],
 		["설정", show_settings.bind(show_title), "음성, 음량, 진동, 전체 화면, 그래픽"],
 		["시험 의견 남기기", _ask.bind(0, {}), "질문 8개에 답하면 주행 기록과 함께 파일 하나로 묶어 준다.\n인터넷으로 자동 전송하지 않는다."],
 		["끝내기", func() -> void: get_tree().quit(), ""],
@@ -124,7 +125,7 @@ func _show_courses() -> void:
 	var entries: Array = []
 	for i in places.size():
 		var note: String = places[i]["note"]
-		if SaveData.best.has(places[i]["id"]):
+		if _session.mode != Session.Mode.DRIVE and SaveData.best.has(places[i]["id"]):
 			note += "\n최고 기록  " + Session.clock(SaveData.best[places[i]["id"]]["time"])
 		entries.append([places[i]["name"], func() -> void:
 			_session.course = i
@@ -140,9 +141,20 @@ func _show_cars() -> void:
 		var note := "%s\n%s\n\n최고 속도  %s\n가속  %s\n안정감  %s" % [spec["kind"], spec["note"], _bar(stats[0]), _bar(stats[1]), _bar(stats[2])]
 		entries.append([spec["name"], func() -> void:
 			_session.car = id
-			_show_gearbox(), note, func() -> void: car_previewed.emit(id)])
+			if _session.mode == Session.Mode.DRIVE:
+				_go_drive()
+			else:
+				_show_gearbox(), note, func() -> void: car_previewed.emit(id)])
 	var back := show_title if _session.mode == Session.Mode.CHAMPIONSHIP else _show_courses
 	_open("차량", entries, back, "", Tuning.cars.keys().find(_session.car))
+
+
+## 드라이브는 언제나 자동 변속이다. 저장해 둔 변속 설정은 바꾸지 않는다.
+func _go_drive() -> void:
+	_session.manual = false
+	SaveData.settings["car"] = _session.car
+	SaveData.save()
+	chosen.emit(_session)
 
 
 func _show_gearbox() -> void:
@@ -197,13 +209,16 @@ static func limit_render_size() -> void:
 	window.scaling_3d_scale = minf(1.0, (1080.0 if rich else 810.0) / maxf(window.size.y, 1.0))
 
 
-func show_pause() -> void:
-	_open("일시 정지", [
+func show_pause(driving := false) -> void:
+	var entries: Array = [
 		["계속 달리기", resumed.emit, ""],
 		["다시 출발", restart_asked.emit, "R · Y를 눌러도 된다."],
-		["설정", show_settings.bind(show_pause), ""],
-		["메뉴로", quit_asked.emit, "지금 경기는 저장되지 않는다."],
-	], resumed.emit)
+		["설정", show_settings.bind(show_pause.bind(driving)), ""],
+		["메뉴로", quit_asked.emit, "" if driving else "지금 경기는 저장되지 않는다."],
+	]
+	if driving:
+		entries.insert(1, ["다음 길로", next_asked.emit, "다른 길에서 이어 달린다."])
+	_open("일시 정지", entries, resumed.emit)
 
 
 ## 한 코스를 마쳤을 때. note에는 새 기록 같은 한 줄 소식을 넣는다.
