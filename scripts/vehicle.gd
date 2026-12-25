@@ -24,6 +24,8 @@ const TRIGGER_BUFFER := 0.25
 const MAX_FRONT_ANGLE := deg_to_rad(45.0)
 const MAX_YAW_ACCEL := 45.0
 const WALL_COOLDOWN := 0.2
+## 벽에 대고 달려도 이보다 느려지지는 않는다.
+const WALL_MIN_SPEED := 5.0
 ## 단마다 낼 수 있는 속도. 최고 속도에 대한 비율이다.
 const GEARS: Array[float] = [0.28, 0.46, 0.65, 0.85, 1.13]
 const SHIFT_TIME := 0.12
@@ -389,8 +391,11 @@ func _integrate_forces(body: PhysicsDirectBodyState3D) -> void:
 		if along.length() < 0.01:
 			along = normal.cross(Vector3.UP)
 		var keep := lerpf(Tuning.car["wall_keep_graze"], Tuning.car["wall_keep_head_on"], strength)
-		body.linear_velocity = along.normalized() * speed * keep + normal * 1.5
-		body.angular_velocity = Vector3.ZERO
+		body.linear_velocity = along.normalized() * maxf(speed * keep, minf(speed, WALL_MIN_SPEED)) + normal * 1.5
+		# 앞머리를 벽을 따라가는 쪽으로 돌려, 벽에 코를 박은 채 기어가지 않게 한다.
+		var nose := -global_basis.z
+		var turn := Vector2(nose.x, nose.z).angle_to(Vector2(along.x, along.z))
+		body.angular_velocity = Vector3.UP * (clampf(-turn * 3.0, -2.0, 2.0) if absf(turn) < PI / 2.0 else 0.0)
 		_prev_velocity = body.linear_velocity
 		_path_rate = 0.0
 		_wall_timer = WALL_COOLDOWN

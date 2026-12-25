@@ -6,6 +6,8 @@ const CELL := 10.0
 const MARGIN := 240.0
 const REACH := 130.0
 const COARSE := 40.0
+## 도로에서 이보다 가까운 나무만 입체로 세우고, 먼 나무는 그림으로 대신한다.
+const NEAR_TREES := 46.0
 
 const THEMES := {
 	"autumn": {
@@ -20,7 +22,7 @@ const THEMES := {
 		"slope": ["55703f", "4b6840", "63774a", "5a6b45"], "rock": "7c7a74",
 		"ridge": [["41644a", "4d6f4b", "3b5c4b"], ["587a68", "64836d"], ["7c98a0", "88a3a9"]],
 		"trees": [["spruce", "ffffff"], ["spruce", "e0f0dc"], ["pine", "ffffff"], ["birch", "b9d765"], ["spruce", "c9dcc8"]],
-		"terrace": "7dbb52", "village": [140.0, 205.0], "terraces": [1036.0, 1120.0, -1.0], "landmarks": 4,
+		"terrace": "67994a", "village": [140.0, 205.0], "terraces": [1036.0, 1120.0, -1.0], "landmarks": 4,
 	},
 }
 const TUNNEL := [768.0, 852.0]
@@ -47,6 +49,7 @@ func _build() -> void:
 	_grass = Color(str(_theme["grass"]))
 	_earth = Color(str(_theme["earth"]))
 	_banner = Color(str(_theme["banner"]))
+	_rock = Color(str(_theme["rock"]))
 	_lay_grid(CELL, MARGIN)
 	_choose_spots()
 	_measure_ground()
@@ -70,7 +73,6 @@ func _build() -> void:
 	_spectators()
 	_gates()
 	_ridges()
-	_clouds()
 
 
 func _is_coal() -> bool:
@@ -235,29 +237,18 @@ func _terrace_level(k: int) -> int:
 
 func _terrain() -> void:
 	var tones: Array = _theme["slope"].map(func(c: String) -> Color: return Color(c))
-	var rock := Color(str(_theme["rock"]))
-	var chunks := {}
-	for z in _rows - 1:
-		for x in _columns - 1:
+	var noise := FastNoiseLite.new()
+	noise.seed = 9
+	noise.frequency = 1.0 / 70.0
+	var colors := PackedColorArray()
+	colors.resize(_columns * _rows)
+	for z in _rows:
+		for x in _columns:
 			var k := z * _columns + x
-			var ks: Array[int] = [k, k + 1, k + _columns + 1, k + _columns]
-			var p: Array[Vector3] = []
-			var low := INF
-			var high := -INF
-			for n in 4:
-				var h := _heights[ks[n]]
-				low = minf(low, h)
-				high = maxf(high, h)
-				p.append(Vector3(_origin.x + (x + (1 if n in [1, 2] else 0)) * CELL, h, _origin.y + (z + (1 if n >= 2 else 0)) * CELL))
-			var color: Color = _grass if _distance[k] < 24.0 else tones[_rng.randi() % tones.size()]
-			if high - low > 9.5:
-				color = rock
-			var key := Vector2i(x / 24, z / 24)
-			if not chunks.has(key):
-				chunks[key] = MeshBatch.new()
-			chunks[key].quad(p[0], p[1], p[2], p[3], color.darkened(_rng.randf_range(0.0, 0.08)))
-	for b: MeshBatch in chunks.values():
-		b.commit(_parent, MeshBatch.paint())
+			var t := clampf(noise.get_noise_2d(x * CELL, z * CELL) * 1.6 + 0.5, 0.0, 0.999) * (tones.size() - 1)
+			var wild: Color = (tones[int(t)] as Color).lerp(tones[int(t) + 1], t - int(t))
+			colors[k] = _grass.lerp(wild, smoothstep(16.0, 42.0, minf(_distance[k], 300.0)))
+	_commit_ground(_heights, colors)
 
 
 ## 계단처럼 올라가는 다랑논(단풍 고갯길)이나 고랭지 배추밭(탄광 산길).
@@ -281,7 +272,7 @@ func _terraces() -> void:
 			if _is_coal():  # 배추 이랑
 				for row in 4:
 					var o := near + side * (1.4 + row * 2.2)
-					b.quad(_course.edge(i, o) + up + Vector3.UP * 0.35, _course.edge(j, o) + up + Vector3.UP * 0.35, _course.edge(j, o + 0.9) + up, _course.edge(i, o + 0.9) + up, Color("a9d86c"))
+					b.quad(_course.edge(i, o) + up + Vector3.UP * 0.35, _course.edge(j, o) + up + Vector3.UP * 0.35, _course.edge(j, o + 0.9) + up, _course.edge(i, o + 0.9) + up, Color("8ab55c"))
 		if not _is_coal() and level < 3:  # 허수아비
 			var at := _course.place(lerpf(rice[0], rice[1], 0.3 + 0.2 * level), side * (19.0 + level * 10.0)).translated(Vector3.UP * (level * 1.3 - 0.35))
 			b.box(at.translated_local(Vector3(0, 1.0, 0)), Vector3(0.12, 2.0, 0.12), KoreaProps.WOOD)
@@ -291,8 +282,6 @@ func _terraces() -> void:
 
 func _trees() -> void:
 	var kinds: Array = _theme["trees"]
-	var rects := {"maple": SurfaceArt.MAPLE, "pine": SurfaceArt.PINE, "spruce": SurfaceArt.SPRUCE, "birch": SurfaceArt.BIRCH}
-	var sizes := {"maple": Vector2(1.0, 1.0), "pine": Vector2(1.0, 1.0), "spruce": Vector2(0.62, 1.15), "birch": Vector2(0.62, 1.05)}
 	for z in range(1, _rows - 1):
 		for x in range(1, _columns - 1):
 			var k := z * _columns + x
@@ -305,10 +294,17 @@ func _trees() -> void:
 				continue
 			p.y = _ground(p) - 0.4
 			var kind: Array = kinds[_rng.randi() % kinds.size()]
-			var tall := _rng.randf_range(6.5, 10.5)
-			var shape: Vector2 = sizes[kind[0]]
-			var facing := _course.place(s, 0.0).basis.x
-			_batch(_flat, s).sprite(p, facing, shape * tall, rects[kind[0]], _rng.randf() < 0.5, Color(str(kind[1])).darkened(_rng.randf_range(0.0, 0.18)))
+			var tall := _rng.randf_range(6.5, 10.5) * (1.2 if kind[0] == "spruce" else 1.0)
+			var tint := Color(str(kind[1])).darkened(_rng.randf_range(0.0, 0.18))
+			if d < NEAR_TREES:
+				_plant_at(kind[0], s, p, tall, tint)
+				if _rng.randf() < 0.5:  # 나무 밑의 덤불
+					var bush := p + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-4, 4))
+					bush.y = _ground(bush) - 0.55
+					if _far_from_road(bush, 15.0):
+						_plant_at("birch" if _is_coal() else "maple", s, bush, _rng.randf_range(1.6, 2.6), Color("6f8f45") if _is_coal() else tint.darkened(0.1))
+			else:
+				_plant_far(kind[0], s, p, tall, tint)
 
 
 ## 건물 터이거나, 랜드마크를 가리는 자리인지.
@@ -344,9 +340,11 @@ func _famous_places() -> void:
 		var p := _course.place(_tower.x, _tower.y).origin
 		var b := MeshBatch.new()
 		var foot := _ground(p)
-		KoreaProps.round_hill(b, Vector3(p.x, foot - 14.0, p.z), Vector2(120, 120), 62.0, Color("b0602e"), _rng)
+		var hill := MeshBatch.new()
+		KoreaProps.round_hill(hill, Vector3(p.x, foot - 14.0, p.z), Vector2(120, 120), 62.0, Color("b0602e"), _rng)
+		hill.commit(_parent, SurfaceArt.ground(_rock, 0.05))
 		KoreaLandmarks.namsan_tower(b, Vector3(p.x, foot + 46.0, p.z))
-		b.commit(_parent, MeshBatch.paint())
+		b.commit(_parent, SurfaceArt.solid())
 		_tourist_sign(maxf(_tower.x - 140.0, 250.0), "남산타워")
 		placed.append(["남산타워", _tower.x])
 
@@ -359,19 +357,13 @@ func _street_trees() -> void:
 			for side: float in [-1.0, 1.0]:
 				var at := _course.place(s, side * (_course.wall_offset + 3.0))
 				if _far_from_road(at.origin, _course.wall_offset + 2.0) and not _cleared(at.origin, s, 12.0):
-					_batch(_flat, s).sprite(at.origin + Vector3.DOWN * 0.3, at.basis.x, Vector2(5.2, 7.6), SurfaceArt.MAPLE, _rng.randf() < 0.5, Color("ffd23a").darkened(_rng.randf_range(0.0, 0.1)))
+					_plant_at("maple", s, at.origin + Vector3.DOWN * 0.3, _rng.randf_range(6.2, 7.8), Color("ffd23a").darkened(_rng.randf_range(0.0, 0.1)))
 		s += 13.0
 
 
 func _roadside() -> void:
 	var c := _course
-	var s := 10.0
-	while s < c.length - 10.0:
-		for side: float in [-1.0, 1.0]:
-			var p := c.place(s, side * _rng.randf_range(c.wall_offset + 1.4, c.wall_offset + 4.0)).origin
-			if _rng.randf() < 0.6 and _far_from_road(p, c.wall_offset + 1.2):
-				_batch(_flat, s).sprite(p + Vector3.DOWN * 0.2, c.place(s, 0.0).basis.x, Vector2(1.7, 1.5), SurfaceArt.REED, _rng.randf() < 0.5)
-		s += 7.0
+	_verge(10.0, c.length - 10.0, _grass, 0.22)
 	for stretch: Array in [[c.start_distance + 24.0, 70.0], [c.finish - 80.0, 75.0]]:
 		for i in int(stretch[1] / 9.0):
 			for side: float in [-1.0, 1.0]:
@@ -504,7 +496,7 @@ func _tunnel() -> void:
 			var o0: Vector2 = (hill[int(t0)] as Vector2).lerp(hill[mini(int(t0) + 1, hill.size() - 1)], t0 - int(t0))
 			var o1: Vector2 = (hill[int(t1)] as Vector2).lerp(hill[mini(int(t1) + 1, hill.size() - 1)], t1 - int(t1))
 			b.quad(at.call(i, ring[k]), at.call(i, ring[k + 1]), at.call(i, o1), at.call(i, o0), CONCRETE.darkened(0.12))
-	b.commit(_parent, MeshBatch.paint(), true)
+	b.commit(_parent, SurfaceArt.solid(), true)
 	lamps.commit(_parent, MeshBatch.paint(true))
 	var sign_at := c.place(TUNNEL[0] - 0.5, 0.0)
 	_text(sign_at.translated_local(Vector3(0, 8.0, 0)), "검은골 터널", 0.011, Color("26323c"))
@@ -513,6 +505,7 @@ func _tunnel() -> void:
 ## 멀리 겹쳐 보이는 산줄기. 단풍 고갯길에는 바위 봉우리, 탄광 산길에는 풍력발전기가 선다.
 func _ridges() -> void:
 	var b := MeshBatch.new()
+	var hills := MeshBatch.new()
 	var middle := _origin + Vector2(_columns, _rows) * CELL / 2.0
 	var half := Vector2(_columns, _rows) * CELL / 2.0
 	var top := 0.0
@@ -526,7 +519,7 @@ func _ridges() -> void:
 			var r := _rng.randf_range(170, 250) + layer * 50.0
 			var reach := half + Vector2.ONE * (40.0 + layer * 230.0)
 			var at := Vector3(middle.x + cos(angle) * reach.x * 1.12, -12, middle.y + sin(angle) * reach.y * 1.05)
-			KoreaProps.round_hill(b, at, Vector2(r, r), r * _rng.randf_range(0.38, 0.5) + top + layer * 48.0, Color(str(tones[i % tones.size()])), _rng)
+			KoreaProps.round_hill(hills, at, Vector2(r, r), r * _rng.randf_range(0.38, 0.5) + top + layer * 48.0, Color(str(tones[i % tones.size()])), _rng)
 	var ahead := middle.y - half.y
 	if _is_coal():
 		for i in 9:
@@ -540,7 +533,8 @@ func _ridges() -> void:
 	else:
 		KoreaLandmarks.rock_ridge(b, Vector3(middle.x - half.x * 0.2, top + 40.0, ahead - 120.0), _rng)
 		placed.append(["설악산 바위 봉우리", 0.0])
-	b.commit(_parent, MeshBatch.paint())
+	hills.commit(_parent, SurfaceArt.ground(_rock.lerp(Color(str(_theme["ridge"][1][0])), 0.6), 0.022))
+	b.commit(_parent, SurfaceArt.solid())
 
 
 func _wind_turbine(b: MeshBatch, foot: Vector3, i: int) -> void:

@@ -1,4 +1,5 @@
 {
+	"time_margin": 1.25,
 	"car": {
 		"mass": 1200.0,
 		"accel": 9.0,

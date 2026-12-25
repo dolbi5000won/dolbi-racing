@@ -6,6 +6,8 @@ var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var uvs := PackedVector2Array()
+## 뒤이어 넣는 면의 uv. 차 재질은 이것으로 광택과 도색 자리를 구별한다(CarModel 참고).
+var finish := Vector2.ZERO
 
 
 func tri(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
@@ -13,7 +15,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	verts.append_array([a, b, c])
 	normals.append_array([n, n, n])
 	colors.append_array([color, color, color])
-	uvs.append_array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	uvs.append_array([finish, finish, finish])
 
 
 ## a-b-c-d는 둘레 순서.
@@ -22,19 +24,80 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	tri(a, c, d, color)
 
 
-## 그림 한 장짜리 사각형. base는 아래쪽 가운데.
-func sprite(base: Vector3, right: Vector3, size: Vector2, uv: Rect2, flip := false, tint := Color.WHITE) -> void:
-	var r := right * size.x * 0.5
-	var up := Vector3.UP * size.y
-	var u0 := uv.end.x if flip else uv.position.x
-	var u1 := uv.position.x if flip else uv.end.x
-	var p := [base - r + up, base + r + up, base + r, base - r]
-	var t := [Vector2(u0, uv.position.y), Vector2(u1, uv.position.y), Vector2(u1, uv.end.y), Vector2(u0, uv.end.y)]
-	for i: int in [0, 1, 2, 0, 2, 3]:
-		verts.append(p[i])
-		normals.append(Vector3.UP)
-		colors.append(tint)
-		uvs.append(t[i])
+## 꼭짓점마다 법선을 따로 주어 둥글게 보이는 면. 감는 방향은 법선에 맞춘다.
+func smooth_tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, color: Color) -> void:
+	var face := (c - a).cross(b - a)
+	if face.length_squared() < 1e-12:
+		return
+	if face.dot(na + nb + nc) >= 0.0:
+		verts.append_array([a, b, c])
+		normals.append_array([na, nb, nc])
+	else:
+		verts.append_array([a, c, b])
+		normals.append_array([na, nc, nb])
+	colors.append_array([color, color, color])
+	uvs.append_array([finish, finish, finish])
+
+
+func smooth_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3, color: Color) -> void:
+	smooth_tri(a, b, c, na, nb, nc, color)
+	smooth_tri(a, c, d, na, nc, nd, color)
+
+
+## 모서리를 r만큼 둥글린 상자.
+func rounded_box(at: Transform3D, size: Vector3, r: float, color: Color) -> void:
+	r = minf(r, minf(size.x, minf(size.y, size.z)) * 0.49)
+	var inner := size / 2.0 - Vector3.ONE * r
+	var axes: Array[Vector3] = [at.basis.x, at.basis.y, at.basis.z]
+	var point := func(s: Vector3, axis: int) -> Vector3:
+		var p := s * inner
+		p[axis] += s[axis] * r
+		return at * p
+	for a in 3:
+		var u := (a + 1) % 3
+		var v := (a + 2) % 3
+		for sa: float in [-1.0, 1.0]:
+			var p: Array[Vector3] = []
+			for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var s := Vector3.ZERO
+				s[a] = sa
+				s[u] = c.x
+				s[v] = c.y
+				p.append(point.call(s, a))
+			var n := axes[a] * sa
+			smooth_quad(p[0], p[1], p[2], p[3], n, n, n, n, color)
+			for su: float in [-1.0, 1.0]:  # a면과 u면 사이의 모서리
+				var s0 := Vector3.ZERO
+				s0[a] = sa
+				s0[u] = su
+				s0[v] = -1.0
+				var s1 := s0
+				s1[v] = 1.0
+				var m := axes[u] * su
+				smooth_quad(point.call(s0, a), point.call(s1, a), point.call(s1, u), point.call(s0, u), n, n, m, m, color)
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				var s := Vector3(x, y, z)
+				smooth_tri(point.call(s, 0), point.call(s, 1), point.call(s, 2), axes[0] * x, axes[1] * y, axes[2] * z, color)
+
+
+## 단면을 x축 둘레로 돌려 만든 둥근 물체. profile은 (축 방향 위치, 반지름). other를 주면 두 색이 번갈아 나온다.
+func lathe(at: Transform3D, profile: Array, sides: int, color: Color, other := Color.TRANSPARENT) -> void:
+	for k in profile.size() - 1:
+		var p: Vector2 = profile[k]
+		var q: Vector2 = profile[k + 1]
+		var along := (q - p).normalized()
+		var n := Vector2(-along.y, along.x)
+		for i in sides:
+			var a := TAU * i / sides
+			var c := TAU * (i + 1) / sides
+			var u := Vector3(0, cos(a), sin(a))
+			var v := Vector3(0, cos(c), sin(c))
+			var nu := at.basis * (u * n.y + Vector3(n.x, 0, 0))
+			var nv := at.basis * (v * n.y + Vector3(n.x, 0, 0))
+			smooth_quad(at * (u * p.y + Vector3(p.x, 0, 0)), at * (v * p.y + Vector3(p.x, 0, 0)), at * (v * q.y + Vector3(q.x, 0, 0)), at * (u * q.y + Vector3(q.x, 0, 0)),
+				nu, nv, nv, nu, color if other.a == 0.0 or i % 2 else other)
 
 
 func box(at: Transform3D, size: Vector3, color: Color) -> void:

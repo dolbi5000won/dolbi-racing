@@ -1,170 +1,155 @@
 class_name SurfaceArt
 extends RefCounted
-## 노면 무늬와 풍경 그림을 코드로 그린다. 외부 이미지를 쓰지 않아 권리 문제가 없다.
+## 노면, 땅, 건물, 물, 먼 나무의 재질. 그림은 모두 tools/bake_textures.gd로 직접 만든 것이라 권리 문제가 없다.
 
-const SIZE := 128
-## 그림 한 장(256x256) 안에서 각 그림의 자리.
-const PINE := Rect2(0, 0, 0.375, 0.375)
-const REED := Rect2(0.375, 0, 0.125, 0.125)
-const MAPLE := Rect2(0, 0.5, 0.375, 0.375)
-const BIRCH := Rect2(0.375, 0.5, 0.25, 0.375)
-const SPRUCE := Rect2(0.625, 0.5, 0.25, 0.375)
+## 먼 나무 그림(trees.png)의 가로 칸 순서.
+const TREES: Array[String] = ["maple", "pine", "spruce", "birch"]
 
-static var _roads: Dictionary[String, Material] = {}
-static var _billboards: Material
+static var _textures: Dictionary[String, Texture2D] = {}
+static var _materials: Dictionary[String, Material] = {}
+static var _far_quad: Mesh
+
+
+static func texture(id: String) -> Texture2D:
+	if not _textures.has(id):
+		var image := (load("res://assets/textures/%s.png" % id) as Texture2D).get_image()
+		image.generate_mipmaps()
+		_textures[id] = ImageTexture.create_from_image(image)
+	return _textures[id]
 
 
 ## 도로용 재질. u는 도로를 가로지르고 v는 길이 방향으로 12m마다 반복한다.
 static func road(surface: String) -> Material:
-	if _roads.has(surface):
-		return _roads[surface]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(surface)
-	var base := Color(str(Tuning.surfaces[surface]["color"]))
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
-	for y in SIZE:
-		for x in SIZE:
-			var u := x / float(SIZE)
-			var c := base.lightened(rng.randf_range(0.0, 0.07)) if rng.randf() < 0.5 else base.darkened(rng.randf_range(0.0, 0.09))
-			match surface:
-				"asphalt":
-					if absf(u - 0.03) < 0.012 or absf(u - 0.97) < 0.012:
-						c = Color("e9e7dc")
-					elif absf(u - 0.5) < 0.012 and y < SIZE / 2:
-						c = Color("f0bb35")
-				"dirt", "mud":
-					var rut := minf(absf(u - 0.33), absf(u - 0.67))
-					c = c.darkened(0.2 * clampf(1.0 - rut / 0.07, 0.0, 1.0))
-					c = c.lightened(0.12 * clampf((absf(u - 0.5) - 0.38) / 0.12, 0.0, 1.0))
-				"gravel":
-					if rng.randf() < 0.12:
-						c = c.darkened(0.3)
-			image.set_pixel(x, y, c)
-	if surface == "salt":
-		_cracks(image, rng)
-	elif surface == "dirt":
-		for i in 26:
-			_blob(image, Vector2(rng.randf(), rng.randf()) * SIZE, Vector2(1.5, 2.0), base.darkened(0.3))
-	image.generate_mipmaps()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(image)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 1.0
-	m.metallic_specular = 0.0
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_roads[surface] = m
+	var id := "road_" + surface
+	if not _materials.has(id):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = texture(id)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.roughness = 1.0
+		m.metallic_specular = 0.0
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_materials[id] = m
+	return _materials[id]
+
+
+## 땅과 산비탈. 정점 색에 풀 무늬를 입히고, 가파른 곳은 rock 색의 바위로 바꾼다.
+static func ground(rock: Color, scale := 0.13) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = _shader("ground", "render_mode cull_disabled;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform vec3 rock : source_color;
+uniform float scale;
+varying vec3 world;
+varying vec3 slope;
+void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; slope = abs(NORMAL); }
+void fragment() {
+	vec3 near = texture(grain, world.xz * scale).rgb;
+	vec3 wide = texture(grain, world.zx * scale * 0.11).rgb;
+	vec3 grass = COLOR.rgb * mix(0.55, 1.38, near.b) * mix(0.72, 1.28, wide.g);
+	float band = texture(grain, vec2((world.x + world.z) * scale * 0.18, world.y * scale * 0.9)).r;
+	vec3 stone = rock * mix(0.55, 1.35, band) * mix(0.75, 1.2, wide.r);
+	float steep = smoothstep(0.80, 0.66, slope.y + (near.g - 0.5) * 0.22);
+	ALBEDO = mix(grass, stone, steep);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}")
+	m.set_shader_parameter("grain", texture("grain"))
+	m.set_shader_parameter("rock", rock)
+	m.set_shader_parameter("scale", scale)
 	return m
 
 
-## 소금 결정이 만든 다각형 무늬. 가장 가까운 두 점까지의 거리가 비슷한 곳이 금이다.
-static func _cracks(image: Image, rng: RandomNumberGenerator) -> void:
-	var seeds: Array[Vector2] = []
-	for i in 22:
-		seeds.append(Vector2(rng.randf(), rng.randf()) * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var near := INF
-			var second := INF
-			for s in seeds:
-				var d := Vector2(x, y) - s
-				d.x = absf(d.x)
-				d.y = absf(d.y)
-				d.x = minf(d.x, SIZE - d.x)
-				d.y = minf(d.y, SIZE - d.y)
-				var l := d.length()
-				if l < near:
-					second = near
-					near = l
-				elif l < second:
-					second = l
-			if second - near < 1.6:
-				image.set_pixel(x, y, Color("9db9c6"))
+## 건물과 소품. 단색 면에 때와 알갱이를 입혀 플라스틱처럼 보이지 않게 한다.
+static func solid() -> Material:
+	if not _materials.has("solid"):
+		var m := ShaderMaterial.new()
+		m.shader = _shader("solid", "render_mode cull_disabled;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+varying vec3 at;
+varying vec3 facing;
+void vertex() { at = VERTEX; facing = abs(NORMAL); }
+void fragment() {
+	vec2 uv = facing.y > max(facing.x, facing.z) ? at.xz : (facing.x > facing.z ? at.zy : at.xy);
+	vec3 small = texture(grain, uv * 0.31).rgb;
+	float wide = texture(grain, uv * vec2(0.052, 0.027)).g;
+	ALBEDO = COLOR.rgb * mix(0.74, 1.20, small.r) * mix(0.78, 1.20, wide);
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.12;
+}")
+		m.set_shader_parameter("grain", texture("grain"))
+		_materials["solid"] = m
+	return _materials["solid"]
 
 
-static func billboards() -> Material:
-	if _billboards:
-		return _billboards
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0.2, 0.35, 0.2, 0.0))
-	# 해송: 휘어진 줄기와 층층이 퍼진 잎.
-	for y in range(30, 96):
-		var x := 48.0 + sin(y * 0.06) * 6.0
-		image.fill_rect(Rect2i(int(x) - 3, y, 6, 1), Color("6d4632"))
-	for puff: Array in [[48, 16, 20, 11], [30, 30, 24, 10], [66, 34, 24, 10], [44, 46, 30, 9], [72, 54, 16, 7], [24, 54, 16, 7]]:
-		for i in 7:
-			var at := Vector2(puff[0] + rng.randf_range(-puff[2], puff[2]) * 0.55, puff[1] + rng.randf_range(-3, 3))
-			_blob(image, at + Vector2(0, 3), Vector2(puff[2] * 0.5, puff[3] * 0.7), Color("1f5138"))
-			_blob(image, at, Vector2(puff[2] * 0.45, puff[3] * 0.55), Color("3a8a50") if i % 2 else Color("2d7446"))
-	# 갈대
-	for i in 26:
-		var foot := rng.randf_range(100, 124)
-		var lean := rng.randf_range(-5, 5)
-		var tall := rng.randi_range(16, 30)
-		for k in tall:
-			var x := clampi(int(foot + lean * k / tall), 96, 127)
-			image.set_pixel(x, 31 - k, Color("cdb56b") if k < tall - 6 else Color("f0e2b4"))
-	# 관중 6명
-	var shirts := ["e4483a", "2c77d1", "f3c02d", "f5f3ec", "34a56b", "e8772e"]
-	for i in 6:
-		var x := 128 + i * 20
-		image.fill_rect(Rect2i(x + 6, 22, 3, 10), Color("30343f"))
-		image.fill_rect(Rect2i(x + 11, 22, 3, 10), Color("30343f"))
-		image.fill_rect(Rect2i(x + 5, 10, 10, 13), Color(shirts[i]))
-		image.fill_rect(Rect2i(x + 7, 3, 6, 7), Color("e9b88f"))
-		image.fill_rect(Rect2i(x + 7, 2, 6, 3), Color("231d1c") if i % 3 else Color(shirts[(i + 1) % 6]))
-		if i % 2:  # 팔을 든 사람
-			image.fill_rect(Rect2i(x + 3, 1, 2, 12), Color("e9b88f"))
-			image.fill_rect(Rect2i(x + 15, 1, 2, 12), Color("e9b88f"))
-		else:
-			image.fill_rect(Rect2i(x + 3, 11, 2, 9), Color("e9b88f"))
-			image.fill_rect(Rect2i(x + 15, 11, 2, 9), Color("e9b88f"))
-	_mountain_trees(image, rng)
-	image.generate_mipmaps()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(image)
-	m.vertex_color_use_as_albedo = true
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.4
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_billboards = m
+## 바다와 강. 잔물결에 하늘과 해가 비친다.
+static func water(deep: Color, shallow: Color, sun: Vector3) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = _shader("water", "render_mode unshaded, shadows_disabled, cull_disabled;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform vec3 deep : source_color;
+uniform vec3 shallow : source_color;
+uniform vec3 sun;
+varying vec3 world;
+void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec3 away = world - CAMERA_POSITION_WORLD;
+	float far = length(away);
+	vec2 p = world.xz * 0.035;
+	vec2 a = texture(grain, p + vec2(TIME * 0.011, TIME * 0.006)).gr;
+	vec2 b = texture(grain, p.yx * 1.9 - vec2(TIME * 0.014, 0.0)).gr;
+	vec2 tilt = (a + b - 1.0) * mix(0.55, 0.10, clamp(far / 700.0, 0.0, 1.0));
+	vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y));
+	vec3 view = away / far;
+	vec3 r = reflect(view, n);
+	float glance = pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 3.0);
+	vec3 sky = mix(vec3(0.62, 0.80, 0.90), vec3(0.08, 0.30, 0.70), clamp(r.y * 1.6, 0.0, 1.0));
+	vec3 body = mix(shallow, deep, clamp(far / 420.0 + a.x * 0.4 - 0.2, 0.0, 1.0));
+	float glint = pow(max(dot(r, sun), 0.0), 220.0);
+	float crest = smoothstep(0.64, 0.74, a.x * 0.5 + b.x * 0.5) * (1.0 - clamp(far / 320.0, 0.0, 1.0));
+	ALBEDO = mix(body, sky, clamp(glance * 0.85 + 0.06, 0.0, 0.8)) + vec3(1.0, 0.93, 0.78) * glint * 0.8 + vec3(0.30) * crest;
+}")
+	m.set_shader_parameter("grain", texture("grain"))
+	m.set_shader_parameter("deep", deep)
+	m.set_shader_parameter("shallow", shallow)
+	m.set_shader_parameter("sun", sun)
 	return m
 
 
-## 단풍나무와 자작나무 잎은 밝은 회색으로 그려 정점 색으로 물들인다.
-static func _mountain_trees(image: Image, rng: RandomNumberGenerator) -> void:
-	image.fill_rect(Rect2i(44, 190, 8, 34), Color("5a3b2a"))
-	for i in 46:
-		var a := rng.randf_range(0, TAU)
-		var r := sqrt(rng.randf())
-		var at := Vector2(48 + cos(a) * r * 34.0, 166 + sin(a) * r * 26.0)
-		var light := clampf(1.02 - (at.y - 140.0) / 130.0, 0.6, 1.0) * rng.randf_range(0.88, 1.0)
-		_blob(image, at, Vector2(rng.randf_range(8, 12), rng.randf_range(7, 10)), Color(light, light, light))
-	for x: int in [116, 128, 140]:
-		var lean := (x - 128) / 3
-		for y in range(140, 224):
-			image.fill_rect(Rect2i(x + lean * (224 - y) / 60, y, 4, 1), Color("3a3a38") if rng.randf() < 0.14 else Color("eceae2"))
-	for i in 24:
-		var light := rng.randf_range(0.75, 1.0)
-		_blob(image, Vector2(128 + rng.randf_range(-22, 22), rng.randf_range(136, 184)), Vector2(8, 6), Color(light, light, light))
-	image.fill_rect(Rect2i(189, 212, 6, 12), Color("4b3426"))
-	for y in range(130, 214):
-		var t := (y - 130) / 84.0
-		var half := (4.0 + 24.0 * t) * (0.72 + 0.28 * fmod(t * 6.0, 1.0))
-		for x in range(int(192 - half), int(192 + half) + 1):
-			image.set_pixel(x, y, Color("2b5d43").lightened(0.13 * (1.0 - fmod(t * 6.0, 1.0)) + rng.randf_range(0.0, 0.06)))
+## 먼 나무 하나를 그리는 사각형. 칸 번호(가로, 세로, 좌우 뒤집기)는 인스턴스마다 준다.
+static func far_tree_quad() -> Mesh:
+	if _far_quad:
+		return _far_quad
+	var m := ShaderMaterial.new()
+	m.shader = _shader("far_tree", "render_mode unshaded, cull_disabled, shadows_disabled, world_vertex_coords;
+uniform sampler2D trees : filter_linear_mipmap;
+uniform vec2 cells;
+varying vec2 at;
+void vertex() {
+	float size = length(MODEL_MATRIX[1].xyz);
+	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x, 0.0, INV_VIEW_MATRIX[0].z));
+	VERTEX = MODEL_MATRIX[3].xyz + (right * (UV.x - 0.5) + vec3(0.0, 1.0 - UV.y, 0.0)) * size;
+	float u = INSTANCE_CUSTOM.z > 0.5 ? 1.0 - UV.x : UV.x;
+	at = (INSTANCE_CUSTOM.xy + mix(vec2(0.01), vec2(0.99), vec2(u, UV.y))) / cells;
+}
+void fragment() {
+	vec4 c = texture(trees, at);
+	if (c.a < 0.35) discard;
+	ALBEDO = c.rgb * COLOR.rgb;
+}")
+	m.set_shader_parameter("trees", texture("trees"))
+	m.set_shader_parameter("cells", Vector2(TREES.size(), Flora.VARIANTS))
+	var quad := QuadMesh.new()
+	quad.center_offset = Vector3(0, 0.5, 0)
+	quad.material = m
+	_far_quad = quad
+	return quad
 
 
-static func spectator(i: int) -> Rect2:
-	return Rect2((128 + (i % 6) * 20) / 256.0, 0, 20 / 256.0, 0.125)
-
-
-static func _blob(image: Image, center: Vector2, radius: Vector2, color: Color) -> void:
-	for y in range(maxi(int(center.y - radius.y), 0), mini(int(center.y + radius.y) + 1, image.get_height())):
-		for x in range(maxi(int(center.x - radius.x), 0), mini(int(center.x + radius.x) + 1, image.get_width())):
-			var d := (Vector2(x, y) - center) / radius
-			if d.length_squared() <= 1.0:
-				image.set_pixel(x, y, color)
+static func _shader(id: String, code: String) -> Shader:
+	var key := "shader_" + id
+	if not _materials.has(key):
+		var holder := ShaderMaterial.new()
+		holder.shader = Shader.new()
+		holder.shader.code = "shader_type spatial;\n" + code
+		_materials[key] = holder
+	return (_materials[key] as ShaderMaterial).shader

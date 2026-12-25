@@ -30,7 +30,7 @@ static func hanok(b: MeshBatch, at: Transform3D, size: Vector3) -> void:
 
 ## 가운데가 오목하고 네 귀퉁이가 들린 지붕면.
 static func _tiled_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: float, rise: float) -> void:
-	var nx := 10
+	var nx := 26
 	var nz := 4
 	for side: float in [-1.0, 1.0]:
 		var grid: Array[Vector3] = []
@@ -39,11 +39,12 @@ static func _tiled_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: fl
 			for i in nx + 1:
 				var u := i / float(nx) * 2.0 - 1.0
 				var y := rise * pow(1.0 - t, 1.6) + 0.55 * pow(absf(u), 3.0) * t + 0.22 * pow(absf(u), 3.0)
+				y += 0.075 * (i % 2)  # 수키와의 골
 				grid.append(at * Vector3(u * half_x, y, side * t * half_z))
 		for j in nz:
 			for i in nx:
 				var k := j * (nx + 1) + i
-				b.quad(grid[k], grid[k + 1], grid[k + nx + 2], grid[k + nx + 1], TILE if i % 2 else TILE.lightened(0.09))
+				b.quad(grid[k], grid[k + 1], grid[k + nx + 2], grid[k + nx + 1], TILE if (i / 2) % 2 else TILE.lightened(0.05))
 				if j == nz - 1:  # 처마 끝 두께
 					var down := at.basis.y * -0.2
 					b.quad(grid[k + nx + 1], grid[k + nx + 2], grid[k + nx + 2] + down, grid[k + nx + 1] + down, TILE.darkened(0.25))
@@ -64,8 +65,30 @@ static func village_house(b: MeshBatch, at: Transform3D, size: Vector3, roof: Co
 	for side: float in [-1.0, 1.0]:
 		b.quad(at * Vector3(-w, size.y - 0.1, side * d), at * Vector3(w, size.y - 0.1, side * d), at * Vector3(w, top, 0), at * Vector3(-w, top, 0), roof if side > 0 else roof.darkened(0.12))
 		b.tri(at * Vector3(side * (w - 0.5), size.y - 0.1, -d + 0.6), at * Vector3(side * (w - 0.5), top - 0.1, 0), at * Vector3(side * (w - 0.5), size.y - 0.1, d - 0.6), PLASTER)
-	_box(b, at, Vector3(-size.x * 0.2, 1.05, size.z / 2.0 + 0.03), Vector3(1.0, 2.1, 0.08), Color("3f6f8c"))
-	_box(b, at, Vector3(size.x * 0.22, 1.5, size.z / 2.0 + 0.03), Vector3(1.6, 1.0, 0.08), Color("5d7f91"))
+	var face := size.z / 2.0
+	_box(b, at, Vector3(0, 0.2, 0), Vector3(size.x + 0.14, 0.4, size.z + 0.14), STONE.darkened(0.15))
+	for i in 9:  # 골이 진 지붕
+		var x := lerpf(-w, w, (i + 0.5) / 9.0)
+		for side: float in [-1.0, 1.0]:
+			var out := at.basis * Vector3(0, 0.05, 0.02 * side)
+			b.quad(at * Vector3(x - 0.07, size.y - 0.1, side * d) + out, at * Vector3(x + 0.07, size.y - 0.1, side * d) + out, at * Vector3(x + 0.07, top, 0) + out, at * Vector3(x - 0.07, top, 0) + out, roof.lightened(0.10))
+	_box(b, at, Vector3(0, top + 0.05, 0), Vector3(w * 2.0, 0.12, 0.3), roof.darkened(0.25))
+	_box(b, at, Vector3(0, size.y - 0.16, d), Vector3(w * 2.0, 0.12, 0.12), Color("cfd4d6"))  # 물받이
+	# 미닫이 현관과 알루미늄 창
+	_box(b, at, Vector3(-size.x * 0.2, 1.1, face + 0.03), Vector3(1.5, 2.2, 0.1), Color("d9dcdc"))
+	for k: float in [-0.35, 0.35]:
+		_box(b, at, Vector3(-size.x * 0.2 + k, 1.1, face + 0.07), Vector3(0.6, 2.0, 0.08), Color("3f6f8c"))
+		_box(b, at, Vector3(size.x * 0.24 + k * 1.2, 1.5, face + 0.07), Vector3(0.74, 0.92, 0.08), Color("4d7185"))
+	_box(b, at, Vector3(size.x * 0.24, 1.5, face + 0.03), Vector3(1.75, 1.1, 0.1), Color("e4e6e4"))
+	_box(b, at, Vector3(-size.x * 0.2, 0.12, face + 0.6), Vector3(1.9, 0.24, 1.0), STONE)
+	for side: float in [-1.0, 1.0]:
+		_box(b, at, Vector3(side * (size.x / 2.0 + 0.02), 1.6, 0.4), Vector3(0.08, 0.8, 1.1), Color("4d7185"))
+	# 지붕 위 파란 물통과 벽의 실외기
+	var tank := at * Vector3(size.x * 0.28, top - 0.35, -face * 0.35)
+	b.cone(tank, 0.55, 0.95, 12, Color("2f7fc0"), 0.94)
+	b.cone(tank + Vector3.UP * 0.95, 0.52, 0.14, 12, Color("2a6fae"), 0.4)
+	_box(b, at, Vector3(size.x * 0.42, 0.75, face + 0.22), Vector3(0.75, 0.6, 0.32), Color("d5d8d8"))
+	_box(b, at, Vector3(size.x * 0.42 - 0.1, 0.75, face + 0.39), Vector3(0.42, 0.42, 0.02), Color("5a6064"))
 
 
 ## 낮은 돌담과 장독대.
@@ -192,23 +215,37 @@ static func banner_flag(b: MeshBatch, at: Transform3D, i: int) -> void:
 	b.quad(at * Vector3(0.25, 3.7, 0.08), at * Vector3(0.72, 3.65, 0.13), at * Vector3(0.7, 3.1, 0.12), at * Vector3(0.25, 3.1, 0.07), Color("f1efe6") if i % 5 != 3 else DANCHEONG_RED)
 
 
-## 능선이 부드러운 산. 여러 개를 겹쳐 산줄기를 만든다.
+## 골과 능선이 진 산. 여러 개를 겹쳐 산줄기를 만든다. 먼 산이라 법선만 부드럽게 준다.
 static func round_hill(b: MeshBatch, foot: Vector3, radius: Vector2, height: float, color: Color, rng: RandomNumberGenerator) -> void:
-	var sides := 14
-	var steps := 5
-	var bumps: Array[float] = []
+	var sides := 30
+	var steps := 8
+	var spurs: Array[float] = []
+	var phase := [rng.randf_range(0, TAU), rng.randf_range(0, TAU), rng.randf_range(0, TAU)]
 	for i in sides:
-		bumps.append(rng.randf_range(0.84, 1.14))
-	for j in steps:
+		var a := TAU * i / sides
+		spurs.append(1.0 + 0.10 * sin(a * 3.0 + phase[0]) + 0.08 * sin(a * 5.0 + phase[1]) + 0.07 * sin(a * 9.0 + phase[2]) + rng.randf_range(-0.03, 0.03))
+	var grid: Array[Vector3] = []
+	for j in steps + 1:
+		var t := j / float(steps)
 		for i in sides:
-			var corner: Array[Vector3] = []
-			for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
-				var t := c.y / float(steps)
-				var a := TAU * c.x / sides
-				var r := lerpf(bumps[c.x % sides], 1.0, t) * (1.0 - t)
-				var h := height * 0.5 * (1.0 - cos(PI * pow(t, 0.8)))
-				corner.append(foot + Vector3(cos(a) * r * radius.x, h, sin(a) * r * radius.y))
-			b.quad(corner[0], corner[1], corner[2], corner[3], color.darkened(0.05 * ((i + j) % 3)))
+			var a := TAU * i / sides
+			var spur := lerpf(spurs[i], 1.0, t * t)
+			var r := spur * (1.0 - t)
+			var h := height * 0.5 * (1.0 - cos(PI * pow(t, 0.8))) * lerpf(1.0, spur, 1.6 * t * (1.0 - t) * 4.0)
+			grid.append(foot + Vector3(cos(a) * r * radius.x, h, sin(a) * r * radius.y))
+	var normals: Array[Vector3] = []
+	for j in steps + 1:
+		for i in sides:
+			var round := grid[j * sides + (i + 1) % sides] - grid[j * sides + (i + sides - 1) % sides]
+			var rise := grid[mini(j + 1, steps) * sides + i] - grid[maxi(j - 1, 0) * sides + i]
+			var n := rise.cross(round).normalized() if j < steps else Vector3.UP
+			normals.append(n if n.y >= 0.0 else -n)
+	for j in steps:
+		var tone := color.lightened(0.05 * j / steps)
+		for i in sides:
+			var k := j * sides + i
+			var l := j * sides + (i + 1) % sides
+			b.smooth_quad(grid[k], grid[l], grid[l + sides], grid[k + sides], normals[k], normals[l], normals[l + sides], normals[k + sides], tone)
 
 
 static func _box(b: MeshBatch, at: Transform3D, center: Vector3, size: Vector3, color: Color) -> void:

@@ -3,6 +3,10 @@ extends RefCounted
 ## 코스 풍경의 공통 부분: 갓길, 가드레일, 관문, 표지판, 관중. 코스별 풍경이 이것을 물려받는다.
 
 const CHUNK := 200.0
+## 작아서 멀리서는 그리지 않는 것과 그 거리.
+const SMALL := {"grass": 85.0, "reed": 130.0, "person": 170.0}
+## 이보다 먼 나무 묶음은 간단한 모양으로 그린다.
+const TREE_DETAIL := 45.0
 const CONCRETE := Color("dcd9cf")
 const RED := Color("d9402f")
 const WHITE := Color("dfe2e0")
@@ -19,8 +23,11 @@ var _luck := RandomNumberGenerator.new()
 var _course: Course
 var _parent: Node3D
 var _rng := RandomNumberGenerator.new()
-var _solid := {}
-var _flat := {}
+var _solid := {}  # 건물과 소품
+var _soil := {}  # 갓길 흙
+var _far := {}  # 먼 나무 그림: 구간 -> [[자리, 색, 그림 칸], ...]
+var _plants := {}  # [종류, 변형, 구간] -> [[자리, 색], ...]
+var _rock := Color("8d867a")
 
 var _origin := Vector2.ZERO
 var _columns := 0
@@ -36,9 +43,10 @@ static func create(parent: Node3D, course: Course, luck_seed: int) -> CourseScen
 	s._luck.seed = luck_seed
 	s._build()
 	for batch: MeshBatch in s._solid.values():
-		batch.commit(parent, MeshBatch.paint())
-	for batch: MeshBatch in s._flat.values():
-		batch.commit(parent, SurfaceArt.billboards())
+		batch.commit(parent, SurfaceArt.solid())
+	for batch: MeshBatch in s._soil.values():
+		batch.commit(parent, SurfaceArt.ground(s._rock, 0.21))
+	s._commit_plants()
 	return s
 
 
@@ -83,22 +91,6 @@ func _spectators() -> void:
 	_crowd(c.finish - 30.0, -1.0, 34)
 
 
-func _clouds() -> void:
-	var middle := _origin + Vector2(_columns, _rows) * _cell_size / 2.0
-	var sky := MeshBatch.new()
-	for i in 22:
-		var angle := TAU * i / 22.0 + _rng.randf_range(-0.1, 0.1)
-		var center := Vector3(middle.x + cos(angle) * 1500.0, _rng.randf_range(190, 420), middle.y + sin(angle) * 1500.0)
-		for n in 4:
-			var r := _rng.randf_range(50, 100)
-			var at := center + Vector3(-sin(angle), 0, cos(angle)) * (n - 1.5) * 75.0
-			sky.cone(at, r, r * 0.42, 9, Color("ffffff"), 0.45)
-			sky.cone(at, r, -r * 0.12, 9, Color("d5e6f2"), 0.7)
-	var white := MeshBatch.paint(true)
-	white.disable_fog = true
-	sky.commit(_parent, white)
-
-
 ## 기와집과 어촌 집이 섞인 마을. 돌담, 장독대, 어귀의 장승과 솟대가 따라온다.
 func _village(from: float, to: float) -> void:
 	var roofs := [Color("c9573a"), Color("3a78a8"), Color("4f9a86"), Color("b5493a")]
@@ -131,6 +123,125 @@ func _batch(store: Dictionary, distance: float) -> MeshBatch:
 	return store[key]
 
 
+## 입체 나무, 풀, 사람을 심는다. 같은 모양끼리 구간별로 묶어 한 번에 그린다.
+func _plant(kind: String, distance: float, at: Transform3D, tint := Color.WHITE, variant := -1) -> void:
+	var small := kind in SMALL
+	var part := int(distance / (50.0 if small else 60.0))
+	# 한 구간에는 같은 변형만 심어 그리기 횟수를 줄인다. 방향과 크기가 달라 티가 나지 않는다.
+	var key := [kind, variant if variant >= 0 else part % Flora.VARIANTS, part]
+	if not _plants.has(key):
+		_plants[key] = []
+	_plants[key].append([at, tint])
+
+
+## 땅 위의 한 점에 height 크기로 심는다.
+func _plant_at(kind: String, distance: float, foot: Vector3, height: float, tint := Color.WHITE) -> void:
+	_plant(kind, distance, Transform3D(Basis(Vector3.UP, _rng.randf_range(0, TAU)).scaled(Vector3.ONE * height), foot), tint)
+
+
+func _commit_plants() -> void:
+	for key: Array in _plants:
+		var list: Array = _plants[key]
+		var many := _many(Flora.mesh(key[0], key[1]), list)
+		if key[0] in SMALL:
+			_stand(many).visibility_range_end = SMALL[key[0]]
+			continue
+		# 가까우면 정교한 모양, 멀면 간단한 모양. 그림자는 언제나 간단한 모양으로 드리운다.
+		var simple := _many(Flora.mesh(key[0], key[1], true), list)
+		var rich: bool = SaveData.settings["rich"]
+		var near := TREE_DETAIL if rich else TREE_DETAIL * 0.5
+		_stand(many).visibility_range_end = near
+		_stand(simple).visibility_range_begin = near
+		if not rich:
+			continue
+		var shade := _stand(simple)
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		shade.visibility_range_end = 80.0
+	for key: int in _far:
+		_stand(_many(SurfaceArt.far_tree_quad(), _far[key]))
+
+
+func _stand(many: MultiMesh) -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_parent.add_child(node)
+	return node
+
+
+## list: [자리, 색, (그림 칸)]
+func _many(mesh: Mesh, list: Array) -> MultiMesh:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.use_custom_data = (list[0] as Array).size() > 2
+	many.mesh = mesh
+	many.instance_count = list.size()
+	for i in list.size():
+		many.set_instance_transform(i, list[i][0])
+		many.set_instance_color(i, list[i][1])
+		if many.use_custom_data:
+			many.set_instance_custom_data(i, list[i][2])
+	return many
+
+
+## 도로에서 먼 나무. 언제나 카메라를 보는 그림으로 세운다.
+func _plant_far(kind: String, distance: float, foot: Vector3, height: float, tint: Color) -> void:
+	var key := int(distance / CHUNK)
+	if not _far.has(key):
+		_far[key] = []
+	var cell := Color(SurfaceArt.TREES.find(kind), _rng.randi() % Flora.VARIANTS, float(_rng.randf() < 0.5), 0)
+	_far[key].append([Transform3D(Basis.from_scale(Vector3.ONE * height), foot), tint, cell])
+
+
+## 격자 높이로 부드러운 땅을 만든다. 색은 꼭짓점 사이에서 섞인다. floor_y보다 낮은 칸은 만들지 않는다.
+func _commit_ground(heights: PackedFloat32Array, colors: PackedColorArray, floor_y := -INF) -> void:
+	var normals := PackedVector3Array()
+	normals.resize(_columns * _rows)
+	for z in _rows:
+		for x in _columns:
+			var k := z * _columns + x
+			var dx := heights[k + (1 if x < _columns - 1 else 0)] - heights[k - (1 if x > 0 else 0)]
+			var dz := heights[k + (_columns if z < _rows - 1 else 0)] - heights[k - (_columns if z > 0 else 0)]
+			normals[k] = Vector3(-dx, 2.0 * _cell_size, -dz).normalized()
+	var material := SurfaceArt.ground(_rock)
+	var size := 24
+	for z0 in range(0, _rows - 1, size):
+		for x0 in range(0, _columns - 1, size):
+			var w := mini(size, _columns - 1 - x0) + 1
+			var h := mini(size, _rows - 1 - z0) + 1
+			var verts := PackedVector3Array()
+			var tones := PackedColorArray()
+			var ups := PackedVector3Array()
+			var index := PackedInt32Array()
+			for z in h:
+				for x in w:
+					var k := (z0 + z) * _columns + x0 + x
+					verts.append(Vector3(_origin.x + (x0 + x) * _cell_size, heights[k], _origin.y + (z0 + z) * _cell_size))
+					tones.append(colors[k])
+					ups.append(normals[k])
+			for z in h - 1:
+				for x in w - 1:
+					var i := z * w + x
+					if maxf(maxf(verts[i].y, verts[i + 1].y), maxf(verts[i + w].y, verts[i + w + 1].y)) > floor_y:
+						index.append_array([i, i + 1, i + w + 1, i, i + w + 1, i + w])
+			if index.is_empty():
+				continue
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			arrays[Mesh.ARRAY_NORMAL] = ups
+			arrays[Mesh.ARRAY_COLOR] = tones
+			arrays[Mesh.ARRAY_INDEX] = index
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(0, material)
+			var node := MeshInstance3D.new()
+			node.mesh = mesh
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_parent.add_child(node)
+
+
 func _cell(p: Vector3) -> int:
 	var x := clampi(roundi((p.x - _origin.x) / _cell_size), 0, _columns - 1)
 	var z := clampi(roundi((p.z - _origin.y) / _cell_size), 0, _rows - 1)
@@ -142,7 +253,7 @@ func _shoulders() -> void:
 	var outer := c.wall_offset + 3.5
 	var faces := PackedVector3Array()
 	for i in c.span_count():
-		var b := _batch(_solid, i * c.spacing)
+		var b := _batch(_soil, i * c.spacing)
 		var salty := c.surfaces[i] == "salt"
 		for side: float in [-1.0, 1.0]:
 			var drop := Vector3.DOWN * 0.06
@@ -176,15 +287,23 @@ func _barriers() -> void:
 			if outside:
 				color = RED if (i / 2) % 2 else WHITE
 				height = 0.85
-			var near0 := c.edge(i, side * c.wall_offset)
-			var near1 := c.edge(i + 1, side * c.wall_offset)
-			var far0 := c.edge(i, side * (c.wall_offset + 0.4))
-			var far1 := c.edge(i + 1, side * (c.wall_offset + 0.4))
-			var up := Vector3.UP * height
-			var foot := Vector3.DOWN * 0.2
-			b.quad(near0 + foot, near1 + foot, near1 + up, near0 + up, color)
-			b.quad(near0 + up, near1 + up, far1 + up, far0 + up, color.lightened(0.15))
-			b.quad(far0 + up, far1 + up, far1 + foot, far0 + foot, color.darkened(0.2))
+			# 아래가 앞으로 나온 콘크리트 방호벽 단면: (바깥쪽으로 물러난 거리, 높이)
+			var profile: Array[Vector2] = [Vector2(-0.02, -0.2), Vector2(-0.02, 0.10), Vector2(0.10, 0.28), Vector2(0.16, height - 0.03), Vector2(0.19, height), Vector2(0.36, height), Vector2(0.40, height - 0.03), Vector2(0.46, -0.2)]
+			for k_part in profile.size() - 1:
+				var p := profile[k_part]
+				var q := profile[k_part + 1]
+				var tone := color
+				if k_part == 0:
+					tone = color.darkened(0.18)
+				elif k_part in [3, 4, 5]:
+					tone = color.lightened(0.12)
+				elif k_part == 6:
+					tone = color.darkened(0.2)
+				b.quad(c.edge(i, side * (c.wall_offset + p.x)) + Vector3.UP * p.y, c.edge(i + 1, side * (c.wall_offset + p.x)) + Vector3.UP * p.y,
+					c.edge(i + 1, side * (c.wall_offset + q.x)) + Vector3.UP * q.y, c.edge(i, side * (c.wall_offset + q.x)) + Vector3.UP * q.y, tone)
+			if i % 4 == 0:  # 블록 이음매
+				var seam := c.place(i * c.spacing, side * (c.wall_offset + 0.13))
+				b.box(seam.translated_local(Vector3(0, height * 0.5, 0)), Vector3(0.10, height - 0.06, 0.035), Color("4a4a46"))
 
 
 func _far_from_road(p: Vector3, limit: float) -> bool:
@@ -193,12 +312,14 @@ func _far_from_road(p: Vector3, limit: float) -> bool:
 
 
 func _crowd(distance: float, side: float, count: int) -> void:
-	var b := _batch(_flat, distance)
 	for n in count:
 		var s := distance + _rng.randf_range(0.0, 28.0)
-		var xf := _course.place(s, side * _rng.randf_range(10.0, 12.2))
-		if _far_from_road(xf.origin, 9.8):
-			b.sprite(xf.origin + Vector3.DOWN * 0.08, xf.basis.x, Vector2(1.15, 1.85), SurfaceArt.spectator(_rng.randi()), _rng.randf() < 0.5)
+		var at := _course.place(s, side * _rng.randf_range(10.0, 12.2)).origin
+		if not _far_from_road(at, 9.8):
+			continue
+		var road := _course.points[_course.nearest(at)] - at
+		var turn := Basis(Vector3.UP, atan2(road.x, road.z) + _rng.randf_range(-0.5, 0.5))
+		_plant("person", s, Transform3D(turn.scaled(Vector3.ONE * _rng.randf_range(1.55, 1.85)), at + Vector3.DOWN * 0.12), Color.WHITE, _rng.randi() % Flora.PEOPLE)
 
 
 func _chevron(b: MeshBatch, at: Transform3D, turn: int) -> void:
@@ -222,17 +343,61 @@ func _gate(distance: float, text: String, color: Color) -> void:
 	var b := _batch(_solid, distance)
 	var xf := _course.place(distance, 0.0)
 	var w := _course.wall_offset
+	# 철골 기둥과 보
 	for x: float in [-1.0, 1.0]:
-		b.box(xf.translated_local(Vector3(x * (w + 0.5), 3.0, 0)), Vector3(0.8, 6.4, 0.8), WHITE)
-	b.box(xf.translated_local(Vector3(0, 5.9, 0)), Vector3(w * 2.0 + 1.8, 1.6, 0.5), color)
+		_truss(b, xf.translated_local(Vector3(x * (w + 0.75), -0.3, 0)), xf.basis.y, xf.basis.x, xf.basis.z, 7.4, 0.42)
+		b.box(xf.translated_local(Vector3(x * (w + 0.75), 0.15, 0)), Vector3(1.5, 0.9, 1.5), CONCRETE)
+	_truss(b, xf.translated_local(Vector3(-w - 0.75, 6.75, 0)), xf.basis.x, xf.basis.y, xf.basis.z, w * 2.0 + 1.5, 0.35)
+	b.box(xf.translated_local(Vector3(0, 5.75, 0.42)), Vector3(w * 2.0 + 0.6, 1.7, 0.08), WHITE)
+	b.box(xf.translated_local(Vector3(0, 5.75, 0.45)), Vector3(w * 2.0 + 0.36, 1.46, 0.08), color)
+	for i in 24:  # 현수막 양 끝의 체크무늬
+		var u := i % 4
+		var v := i / 4 % 3
+		if (u + v) % 2 == 0:
+			var x := (-1.0 if i < 12 else 1.0) * (w - 0.15 - u * 0.36)
+			b.box(xf.translated_local(Vector3(x, 5.39 + v * 0.36, 0.48)), Vector3(0.36, 0.36, 0.06), WHITE if color != WHITE else RED)
 	b.box(xf.translated_local(Vector3(0, 0.0, 0)), Vector3(_course.half_width * 2.0, 0.03, 0.8), WHITE)
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = 160
 	label.pixel_size = 0.0075
 	label.outline_size = 0
-	label.transform = xf.translated_local(Vector3(0, 5.9, 0.3))
+	label.transform = xf.translated_local(Vector3(0, 5.75, 0.55))
 	_parent.add_child(label)
+
+
+## 네 모서리 봉과 지그재그 살로 된 철골.
+func _truss(b: MeshBatch, at: Transform3D, along: Vector3, u: Vector3, v: Vector3, length: float, half: float) -> void:
+	var o := at.origin
+	var steel := Color("c9ced2")
+	for cu: float in [-half, half]:
+		for cv: float in [-half, half]:
+			b.box(Transform3D(Basis(u, along, u.cross(along)), o + along * length * 0.5 + u * cu + v * cv), Vector3(0.09, length, 0.09), steel)
+	var bays := int(length / (half * 2.2))
+	for i in bays:
+		var flip := 1.0 if i % 2 else -1.0
+		for face: float in [-half, half]:
+			for pair: Array in [[u, v], [v, u]]:
+				var from: Vector3 = o + along * (length * i / bays) + pair[0] * half * flip + pair[1] * face
+				var to: Vector3 = o + along * (length * (i + 1) / bays) - pair[0] * half * flip + pair[1] * face
+				var y := (to - from).normalized()
+				var x := y.cross(pair[1]).normalized()
+				b.box(Transform3D(Basis(x, y, x.cross(y)), (from + to) / 2.0), Vector3(0.05, (to - from).length(), 0.05), steel.darkened(0.12))
+
+
+## 길섶의 풀과 갈대. 도로를 따라 촘촘히 심는다.
+func _verge(from: float, to: float, tint: Color, reeds: float) -> void:
+	var c := _course
+	var s := from
+	while s < to:
+		for side: float in [-1.0, 1.0]:
+			var p := c.place(s + _rng.randf_range(-1.0, 1.0), side * (c.wall_offset + _rng.randf_range(0.9, 4.2))).origin + Vector3.DOWN * 0.16
+			if c.surfaces[c.index_at(s)] == "salt" or not _far_from_road(p, c.wall_offset + 0.7):
+				continue
+			_plant_at("grass", s, p, _rng.randf_range(0.35, 0.75), tint.lightened(_rng.randf_range(0.0, 0.18)))
+			if _rng.randf() < reeds:
+				_plant_at("reed", s, p, _rng.randf_range(1.2, 1.9))
+		s += 2.6
 
 
 ## 도로 옆 땅 위의 자리. 앞면(+Z)이 도로를 본다.

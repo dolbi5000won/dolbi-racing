@@ -62,7 +62,7 @@ static func _storey(b: MeshBatch, at: Transform3D, half_x: float, half_z: float,
 ## 네 면이 기울고 추녀가 들린 기와지붕. ridge는 용마루 길이의 비율.
 static func _hip_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: float, rise: float, ridge: float, top: bool) -> void:
 	var steps := 4
-	var across := 8
+	var across := 20
 	for face in 4:
 		var along_x := face < 2
 		var side := 1.0 if face % 2 == 0 else -1.0
@@ -73,12 +73,12 @@ static func _hip_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: floa
 			var hz := lerpf(0.05 if top else half_z * 0.45, half_z, t)
 			for i in across + 1:
 				var u := i / float(across) * 2.0 - 1.0
-				var y := rise * pow(1.0 - t, 1.5) + 0.75 * pow(absf(u), 3.0) * t * t
+				var y := rise * pow(1.0 - t, 1.5) + 0.75 * pow(absf(u), 3.0) * t * t + 0.09 * (i % 2)
 				grid.append(at * (Vector3(u * hx, y, side * hz) if along_x else Vector3(side * hx, y, u * hz)))
 		for j in steps:
 			for i in across:
 				var k := j * (across + 1) + i
-				b.quad(grid[k], grid[k + 1], grid[k + across + 2], grid[k + across + 1], KoreaProps.TILE if i % 2 else KoreaProps.TILE.lightened(0.08))
+				b.quad(grid[k], grid[k + 1], grid[k + across + 2], grid[k + across + 1], KoreaProps.TILE if (i / 2) % 2 else KoreaProps.TILE.lightened(0.05))
 				if j == steps - 1:
 					var down := at.basis.y * -0.25
 					var inner := at * Vector3(0, -0.35, 0)
@@ -315,7 +315,7 @@ static func _lotte_radius(t: float) -> float:
 static func hallasan(b: MeshBatch, foot: Vector3, radius: float, rng: RandomNumberGenerator) -> void:
 	var sides := 28
 	# [중심에서의 거리 비율, 높이 비율, 색]
-	var rings := [[1.0, 0.0, "4f7f5c"], [0.72, 0.13, "4d7a5e"], [0.48, 0.33, "57806b"], [0.30, 0.56, "6b8b80"], [0.19, 0.76, "e6edf0"], [0.115, 0.93, "f2f6f7"], [0.075, 1.0, "f2f6f7"], [0.04, 0.93, "9fb6c0"], [0.0, 0.92, "7fa3b5"]]
+	var rings := [[1.0, 0.0, "4b6b4c"], [0.72, 0.13, "4a6a50"], [0.48, 0.33, "567262"], [0.30, 0.56, "6a817c"], [0.19, 0.76, "e6edf0"], [0.115, 0.93, "f2f6f7"], [0.075, 1.0, "f2f6f7"], [0.04, 0.93, "9fb6c0"], [0.0, 0.92, "7fa3b5"]]
 	var height := radius * 0.36
 	var bumps: Array[float] = []
 	for i in sides:

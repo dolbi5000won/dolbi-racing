@@ -11,6 +11,8 @@ static var drift: Dictionary = {}
 static var surfaces: Dictionary = {}
 static var cars: Dictionary = {}
 static var selected := "chadol"
+## 체크포인트 제한 시간 = 개발자 구간 기록 × 이 값.
+static var time_margin := 1.25
 
 static var _common: Dictionary = {}
 
@@ -22,6 +24,7 @@ static func load_all(use_saved := true) -> void:
 		_overlay(_common, read_json(USER_PATH))
 	surfaces = _common["surfaces"]
 	cars = _common["cars"]
+	time_margin = _common["time_margin"]
 	select_car(selected)
 
 

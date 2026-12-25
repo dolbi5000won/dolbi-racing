@@ -2,7 +2,6 @@ extends Node3D
 ## 메뉴와 경기를 오간다. 고른 도전(Session)에 맞는 코스, 차, 화면, 소리를 조립한다.
 ## 개발용 인자(-- 뒤)는 README 참고. --map을 주면 메뉴를 건너뛴다.
 
-const MAX_RENDER_HEIGHT := 1080.0
 const GROUND_SURFACES := ["dirt", "asphalt", "gravel", "salt", "mud"]
 const RESULT_DELAY := 1.4
 
@@ -30,13 +29,17 @@ func _ready() -> void:
 		_args[parts[0]] = parts[1] if parts.size() > 1 else ""
 	SaveData.enabled = SaveData.enabled and not _args.has("autopilot")
 	SaveData.load_all()
+	if SaveData.enabled:
+		RunLog.write("launch")
 	Tuning.load_all()
 	PlayerInput.register_actions()
 	if _args.has("autopilot"):
 		SaveData.settings["fullscreen"] = _args.has("fullscreen")
+		SaveData.settings["rich"] = not _args.has("plain")
+	if not get_window().size_changed.is_connected(Menu.limit_render_size):
+		get_window().size_changed.connect(Menu.limit_render_size)
 	Menu.apply_settings()
-	get_window().size_changed.connect(_limit_render_size)
-	_limit_render_size()
+	Input.joy_connection_changed.connect(_on_pad_changed)
 	_tuning = TuningPanel.new()
 	add_child(_tuning)
 	_tuning.visible = _args.has("tuning")
@@ -92,6 +95,8 @@ func start_session(session: Session) -> void:
 
 
 func _clear() -> void:
+	if is_instance_valid(_race):
+		_race.give_up("quit")
 	get_tree().paused = false
 	_menu.close()
 	for old: Node3D in [_world, _garage]:
@@ -182,9 +187,11 @@ func _add_race(course: Course) -> void:
 	_race.car = _car
 	_race.rivals = rivals
 	_race.timed = _session.has_rivals()
+	_race.mode_name = ["championship", "time_attack", "practice"][_session.mode]
 	_race.log_enabled = SaveData.enabled
 	_world.add_child(_race)
 	_race.ended.connect(_on_race_ended.bind(_race))
+	_race.rescued.connect(func() -> void: _camera.snap())
 	if _session.mode == Session.Mode.TIME_ATTACK:
 		_ghost = Ghost.new()
 		_ghost.race = _race
@@ -231,16 +238,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("restart"):
 		_restart()
-	elif event.is_action_pressed("pause") and not _menu.visible:
-		get_tree().paused = true
-		if _race:
-			_race_hud.hide()
-		_menu.show_pause()
+	elif event.is_action_pressed("pause"):
+		_pause()
 	elif event.is_action_pressed("camera"):
 		_bumper = not _bumper
 		_camera.bumper = _bumper
-	elif event.is_action_pressed("tuning"):
+	elif event.is_action_pressed("tuning") and (OS.has_feature("editor") or _args.has("tuning")):
 		_tuning.visible = not _tuning.visible
+
+
+func _pause() -> void:
+	if _car == null or _menu.visible or _args.has("autopilot"):
+		return
+	get_tree().paused = true
+	if _race:
+		_race_hud.hide()
+	_menu.show_pause()
+
+
+## 다른 창으로 넘어가면 멈춘다. 끝낼 때는 정상 종료를 적어, 갑자기 꺼진 경우와 구별한다.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_pause()
+	elif what == NOTIFICATION_EXIT_TREE:
+		if is_instance_valid(_race):
+			_race.give_up("quit")
+		if SaveData.enabled:
+			RunLog.write("exit")
+
+
+func _on_pad_changed(_pad: int, connected: bool) -> void:
+	if not connected and PlayerInput.device == "pad":
+		_pause()
 
 
 func _resume() -> void:
@@ -261,8 +290,3 @@ func _restart() -> void:
 			_ghost.play(SaveData.load_ghost(_race.course.id))
 		_race.start()
 		_race_hud.restart()
-
-
-## 4K 화면에서도 내장 그래픽으로 60fps가 나오도록 3D만 최대 1080줄로 그린다. 글자는 원래 해상도다.
-func _limit_render_size() -> void:
-	get_viewport().scaling_3d_scale = minf(1.0, MAX_RENDER_HEIGHT / maxf(get_window().size.y, 1.0))

@@ -15,6 +15,7 @@ const VOICES := {"ko": "한국어", "en": "English"}
 
 var _shade := TextureRect.new()
 var _title := Label.new()
+var _lead := Label.new()  # 질문처럼 목록 위에 오는 글
 var _list := VBoxContainer.new()
 var _info := Label.new()
 var _hint := Label.new()
@@ -45,11 +46,12 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 16)
 	add_child(column)
 	_style(_title, 54, YELLOW)
+	_style(_lead, 27, Color.WHITE)
 	_style(_info, 21, Color("dfe9ee"))
 	_style(_hint, 15, Color("a9bcc6"))
 	_list.add_theme_constant_override("separation", 2)
 	_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	for part: Control in [_title, _list, _info, _hint]:
+	for part: Control in [_title, _lead, _list, _info, _hint]:
 		column.add_child(part)
 	hide()
 
@@ -77,7 +79,8 @@ func show_title() -> void:
 		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "세 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
 		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
 		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
-		["설정", show_settings.bind(show_title), "음성, 음량, 진동, 전체 화면"],
+		["설정", show_settings.bind(show_title), "음성, 음량, 진동, 전체 화면, 그래픽"],
+		["시험 의견 남기기", _ask.bind(0, {}), "질문 8개에 답하면 주행 기록과 함께 파일 하나로 묶어 준다.\n인터넷으로 자동 전송하지 않는다."],
 		["끝내기", func() -> void: get_tree().quit(), ""],
 	], Callable(), record)
 
@@ -91,6 +94,29 @@ func _pick_mode(mode: Session.Mode) -> void:
 		_show_cars()
 	else:
 		_show_courses()
+
+
+func _ask(index: int, answers: Dictionary) -> void:
+	if index >= Playtest.QUESTIONS.size():
+		_finish_survey(answers)
+		return
+	var q: Array = Playtest.QUESTIONS[index]
+	var entries: Array = []
+	for i in q[2].size():
+		entries.append([q[2][i], func() -> void:
+			answers[q[0]] = i
+			_ask(index + 1, answers), ""])
+	_open("의견  %d / %d" % [index + 1, Playtest.QUESTIONS.size()], entries,
+		show_title if index == 0 else _ask.bind(index - 1, answers), "", 0, q[1])
+
+
+func _finish_survey(answers: Dictionary) -> void:
+	Playtest.save_answers(answers)
+	var path := Playtest.pack()
+	var entries: Array = [["메뉴로", show_title, ""]]
+	if path != "":
+		entries.push_front(["파일 보기", func() -> void: OS.shell_show_in_file_manager(path), ""])
+	_open("고맙습니다", entries, show_title, "바탕 화면에 만든 파일을 개발자에게 보내 주세요.\n" + path.get_file() if path != "" else "파일을 만들지 못했습니다. 개발자에게 알려 주세요.")
 
 
 func _show_courses() -> void:
@@ -145,6 +171,7 @@ func show_settings(back: Callable, focus := 0) -> void:
 		["음량  %d%%" % roundi(volume * 100), func() -> void: change.call(1, "volume", 0.0 if volume > 0.95 else snappedf(volume + 0.2, 0.2)), "누를 때마다 20%씩 커진다."],
 		["패드 진동  %s" % ("켬" if s["vibration"] else "끔"), func() -> void: change.call(2, "vibration", not s["vibration"]), "노면에 따라 진동이 달라진다."],
 		["전체 화면  %s" % ("켬" if s["fullscreen"] else "끔"), func() -> void: change.call(3, "fullscreen", not s["fullscreen"]), ""],
+		["그래픽  %s" % ("높음" if s["rich"] else "보통"), func() -> void: change.call(4, "rich", not s["rich"]), "화면이 끊기면 보통으로 바꾼다. 나무 그림자는 다음 경기부터 바뀐다."],
 		["돌아가기", back, ""],
 	], back, "", focus)
 
@@ -153,9 +180,21 @@ static func apply_settings() -> void:
 	AudioServer.set_bus_volume_linear(0, SaveData.settings["volume"])
 	if DisplayServer.get_name() == "headless":
 		return
+	limit_render_size()
 	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	if SaveData.settings["fullscreen"] != full:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if SaveData.settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## 4K 화면에서도 내장 그래픽으로 60fps가 나오도록 3D만 정해진 줄 수로 그린다. 글자는 원래 해상도다.
+static func limit_render_size() -> void:
+	var window := (Engine.get_main_loop() as SceneTree).root
+	var rich: bool = SaveData.settings["rich"]
+	# 4K는 확대에도 시간이 들어, 계단 현상 제거(약 4ms)까지 켜면 내장 그래픽이 60fps를 넘지 못한다.
+	# 30Hz 화면은 한 장에 33ms를 쓸 수 있어 켜 둔다.
+	var room := window.size.y <= 1440 or absf(DisplayServer.screen_get_refresh_rate() - 30.0) < 5.0
+	window.msaa_3d = Viewport.MSAA_2X if rich and room else Viewport.MSAA_DISABLED
+	window.scaling_3d_scale = minf(1.0, (1080.0 if rich else 810.0) / maxf(window.size.y, 1.0))
 
 
 func show_pause() -> void:
@@ -205,12 +244,14 @@ func _show_final(session: Session) -> void:
 
 
 ## entries: [글자, 눌렀을 때, 설명, (선택) 골랐을 때]
-func _open(title: String, entries: Array, back: Callable, info := "", focus := 0) -> void:
+func _open(title: String, entries: Array, back: Callable, info := "", focus := 0, lead := "") -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
 	_back = back
 	_title.text = title
+	_lead.text = lead
+	_lead.visible = lead != ""
 	_info.text = info
 	_hint.text = "방향키 · 스틱  고르기     Enter · A  결정" + ("     Esc · B  뒤로" if back.is_valid() else "")
 	show()

@@ -44,6 +44,8 @@ func take_shots(path: String, times: PackedStringArray) -> void:
 
 ## 랜드마크마다 조금 앞에서 화면을 저장한다. 모양을 고칠 때 쓴다.
 func tour(folder: String) -> void:
+	while not game._scenery or not game._race:
+		await get_tree().process_frame
 	var stops: Array = game._scenery.placed.filter(func(p: Array) -> bool: return p[1] > 0.0 and p[0] != "한라산")
 	stops.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	for i in stops.size():

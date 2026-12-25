@@ -15,7 +15,10 @@ func _ready() -> void:
 	Tuning.load_all(false)
 	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
 		"race_coast": _suite_race.bind(0, 70.0), "race_autumn": _suite_race.bind(1, 80.0), "race_coal": _suite_race.bind(2, 90.0),
-		"cars": _suite_cars, "gearbox": _suite_gearbox}
+		"cars": _suite_cars, "gearbox": _suite_gearbox,
+		"chaos_coast": _suite_chaos.bind(0), "chaos_autumn": _suite_chaos.bind(1), "chaos_coal": _suite_chaos.bind(2),
+		"robust": _suite_robust,
+		"novice_coast": _suite_novice.bind(0), "novice_autumn": _suite_novice.bind(1), "novice_coal": _suite_novice.bind(2)}
 	var wanted := OS.get_cmdline_user_args()
 	for suite in suites:
 		if wanted.is_empty() or suite in wanted:
@@ -235,15 +238,15 @@ func _test_landmarks(c: Course, label: String) -> void:
 	_check("%s 랜드마크: 도로를 침범하지 않음" % label, closest > 30.0, "%.0fm" % closest)
 
 
-func _race_world(course := 0, with_scenery := true) -> Race:
+## 갓길 바닥도 풍경이 만들므로 풍경까지 세워야 실제 게임과 같다.
+func _race_world(course := 0) -> Race:
 	if _world:
 		_world.free()
 	_world = Node3D.new()
 	add_child(_world)
 	var c := Course.load_file(Session.COURSES[course]["path"])
 	WorldBuilder.course(_world, c)
-	if with_scenery:
-		CourseScenery.create(_world, c, 1)
+	CourseScenery.create(_world, c, 1)
 	_car = Vehicle.new()
 	_world.add_child(_car)
 	_car.respawn(c.start_transform())
@@ -316,11 +319,13 @@ func _suite_cars() -> void:
 	var times := {}
 	for id: String in Tuning.cars:
 		Tuning.select_car(id)
-		var race := _race_world(0, false)
+		var race := _race_world(0)
 		var visual := CarVisual.new()
 		visual.car = _car
 		_car.add_child(visual)
-		_check("%s: 삼각형 1,500~3,000개" % Tuning.spec()["name"], visual.triangles >= 1500 and visual.triangles <= 3000, str(visual.triangles))
+		var far_mesh := CarModel.whole_mesh(Tuning.spec()["style"], CarModel.Detail.FAR)
+		var far_count := far_mesh.surface_get_array_len(0) / 3
+		_check("%s: 삼각형 가까이 16,000개 이하, 멀리 2,000개 이하" % Tuning.spec()["name"], visual.triangles >= 1500 and visual.triangles <= 16000 and far_count >= 500 and far_count <= 2000, "%d, %d" % [visual.triangles, far_count])
 		var hits := [0]
 		_car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
 		await _finish_race(race)
@@ -367,6 +372,206 @@ func _suite_gearbox() -> void:
 	_car.throttle = 1.0
 	await _run(2.0)
 	_check("변속: 고단 출발은 느림", _car.forward_speed < 12.0 and _car.forward_speed > 1.0, "%.0fkm/h" % (_car.forward_speed * 3.6))
+
+
+func _add_novice(race: Race, pace: float, luck_seed: int) -> Novice:
+	(_world.get_node("Pilot") as Autopilot).pace = pace
+	var n := Novice.new()
+	n.course = race.course
+	n.car = _car
+	n.race = race
+	n.luck.seed = hash(luck_seed * 7919)
+	_world.add_child(n)
+	return n
+
+
+## 마구잡이로 몰아 어떤 자세가 되어도, 길 밖으로 나가지 않고 다시 달릴 수 있어야 한다.
+func _suite_chaos(course: int) -> void:
+	var label: String = Session.COURSES[course]["name"]
+	var ids := Tuning.cars.keys()
+	var escaped := 0
+	var rounds := 0
+	var slowest := 0.0
+	var rescues := 0
+	var worst := {"벽 밖": 0.0, "기울기": 0.0, "높이": 0.0}
+	for run in ids.size():
+		Tuning.select_car(ids[run])
+		var race := _race_world(course)
+		race.timed = false
+		_car.manual = run % 2 == 1
+		var n := _add_novice(race, 0.7, run + 1)
+		n.mistake_every = 1000.0
+		while race.phase == Race.Phase.COUNTDOWN:
+			await get_tree().physics_frame
+		for part in 5:
+			# 코스 여기저기에서 시작한다.
+			var spot := lerpf(race.course.start_distance, race.course.finish - 250.0, (run + part * 5) / 25.0)
+			_car.respawn(race.course.place(spot, 0.0).translated(Vector3.UP * Vehicle.SPAWN_HEIGHT))
+			race.rivals._index = -1
+			(_world.get_node("Pilot") as Autopilot)._index = -1
+			race._farthest = spot
+			n.chaos = true
+			for i in 14 * TICKS:
+				await get_tree().physics_frame
+				var at := race.course.locate(_car.global_position, race.course.nearest(_car.global_position))
+				worst["벽 밖"] = maxf(worst["벽 밖"], absf(at.y) - race.course.wall_offset)
+				worst["기울기"] = maxf(worst["기울기"], rad_to_deg(_car.global_basis.y.angle_to(Vector3.UP)))
+				worst["높이"] = maxf(worst["높이"], absf(_car.global_position.y - race.course.points[race.course.nearest(_car.global_position)].y - 0.5))
+			n.chaos = false
+			rounds += 1
+			(_world.get_node("Pilot") as Autopilot)._index = -1  # 마구잡이로 간 곳에서 다시 길을 찾는다
+			var from := race.rivals.player.x
+			var ticks := 0
+			while race.phase == Race.Phase.RACING and race.rivals.player.x < minf(from + 60.0, race.course.finish - 5.0) and ticks < 15 * TICKS:
+				await get_tree().physics_frame
+				ticks += 1
+			slowest = maxf(slowest, ticks / float(TICKS))
+			rescues = maxi(rescues, race._rescues)
+			if ticks < 15 * TICKS:
+				escaped += 1
+			else:
+				print("갇힘: %s %.0fm, 옆 %.1f, 방향 %.0f도, 속도 %.1f" % [ids[run], race.rivals.player.x, race.rivals.player.y, rad_to_deg(angle_difference(race.course.headings[race.rivals._index], _car.global_rotation.y)), _car.forward_speed])
+			if race.phase != Race.Phase.RACING:
+				break
+	_check("%s 마구잡이: 언제나 다시 달릴 수 있음" % label, escaped == rounds, "%d/%d번, 60m 나아가는 데 가장 오래 %.1f초, 되돌림 최대 %d번" % [escaped, rounds, slowest, rescues])
+	_check("%s 마구잡이: 벽을 넘거나 뒤집히지 않음" % label, worst["벽 밖"] < 0.5 and worst["기울기"] < 50.0 and worst["높이"] < 1.5, str(worst))
+	Tuning.select_car("chadol")
+
+
+## 느리고 실수하는 운전자도 완주할 수 있는지. 제한 시간을 정하는 근거로 쓴다.
+func _suite_novice(course: int) -> void:
+	var label: String = Session.COURSES[course]["name"]
+	for pace: float in [0.6, 0.7, 0.8]:
+		var line: Array[String] = []
+		var finished := 0
+		for luck in 3:
+			var race := _race_world(course)
+			var n := _add_novice(race, pace, luck + 10)
+			await _finish_race(race)
+			finished += int(race.phase == Race.Phase.FINISHED)
+			line.append("%s %.0f초 남은 %.0f초 %d위 벽 %d" % ["완주" if race.phase == Race.Phase.FINISHED else "초과(%.0fm)" % race.rivals.player.x, race.elapsed, race.time_left, race.position, n.walls])
+		if pace < 0.8:
+			print("INFO  %s 더 서툰 운전자(빠르기 %.1f): %s" % [label, pace, line])
+		else:
+			_check("%s 서툰 운전자(빠르기 %.1f)" % [label, pace], finished >= 2, str(line))
+
+
+## 깨진 저장 파일, 창 전환, 패드 분리, 끼임, 시험 기록 묶기.
+func _suite_robust() -> void:
+	SaveData.root = "user://test_robust/"
+	Playtest.folder = ProjectSettings.globalize_path(SaveData.root)
+	DirAccess.make_dir_recursive_absolute(SaveData.root)
+	for old in DirAccess.get_files_at(SaveData.root):
+		DirAccess.remove_absolute(SaveData.root + old)
+	SaveData.enabled = true
+	var defaults := SaveData.settings.duplicate()
+	var broken := ["", "{", "[]", "3", "{\"settings\": 3, \"best\": [1], \"championship\": \"x\"}",
+		"{\"settings\": {\"volume\": \"loud\", \"voice\": \"jp\", \"car\": \"없는차\"}, \"best\": {\"coast\": {\"time\": 60.0}, \"coal\": 1}, \"championship\": {\"place\": null}}"]
+	for text: String in broken:
+		_write_file("save.json", text)
+		_write_file("ghost_coast.json", text)
+		SaveData.settings = defaults.duplicate()
+		SaveData.load_all()
+		SaveData.settings["fullscreen"] = false
+		var game: Node3D = load("res://scenes/main.tscn").instantiate()
+		add_child(game)
+		_press(game, "타임어택")
+		_press(game, "염전 해안길")
+		_press(game, "차돌")
+		_press(game, "자동")
+		await _run(0.2)
+		_check("깨진 저장 파일에도 출발: %s" % text.left(24), game._race != null and game._race.phase == Race.Phase.COUNTDOWN and SaveData.best.is_empty())
+		game.free()
+	_write_file("ghost_coast.json", "{\"car\": \"chadol\", \"frames\": [[1.0], 2]}")
+	_check("깨진 고스트는 무시", SaveData.load_ghost("coast").is_empty())
+	SaveData.settings = defaults.duplicate()
+	SaveData.settings["volume"] = 0.4
+	SaveData.submit_time("coal", 90.0, [1.0, 2.0, 3.0, 4.0], "maru", [[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]])
+	SaveData.submit_championship(3, 250.0, "maru")
+	SaveData.settings["volume"] = 1.0
+	SaveData.best = {}
+	SaveData.championship = {}
+	SaveData.load_all()
+	_check("저장하고 다시 읽기", SaveData.settings["volume"] == 0.4 and SaveData.best["coal"]["time"] == 90.0
+		and int(SaveData.championship["place"]) == 3 and SaveData.load_ghost("coal")["frames"].size() == 2)
+
+	_write_file("laps.csv", "time,event,seconds\n2026-01-01T00:00:00,lap,30.0\n")
+	SaveData.settings["fullscreen"] = false
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	_start(game, Session.Mode.CHAMPIONSHIP, 2)
+	await _run(2.5)
+	var kept := Array(DirAccess.get_files_at(SaveData.root)).filter(func(f: String) -> bool: return f.begins_with("laps_old"))
+	_check("옛 주행 기록은 이름을 바꿔 보관", kept.size() == 1)
+	game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check("다른 창으로 가면 멈춤", get_tree().paused and game._menu.visible)
+	game._resume()
+	var stick := InputEventJoypadMotion.new()
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = 0.9
+	Input.parse_input_event(stick)
+	await _run(0.1)
+	Input.joy_connection_changed.emit(0, false)
+	_check("달리던 패드가 빠지면 멈춤", get_tree().paused and PlayerInput.device == "pad")
+	game._resume()
+	stick.axis_value = 0.0
+	Input.parse_input_event(stick)
+
+	# 벽을 정면으로 보고 계속 밟는 사람
+	var race: Race = game._race
+	var car: Vehicle = game._car
+	var c := race.course
+	var facing := c.place(700.0, 5.0).translated(Vector3.UP * Vehicle.SPAWN_HEIGHT)
+	facing.basis = facing.basis * Basis(Vector3.UP, PI / 2.0)
+	car.respawn(facing)
+	race.rivals._index = -1
+	race._farthest = 700.0
+	race.timed = false
+	_key(KEY_RIGHT, false)
+	_key(KEY_UP, true)
+	await _run(12.0)
+	_check("벽을 보고 밟기만 해도 다시 달림", race.rivals.player.x > 730.0, "%.0fm, 되돌림 %d번" % [race.rivals.player.x, race._rescues])
+	var back := c.place(300.0, 0.0).translated(Vector3.UP * Vehicle.SPAWN_HEIGHT)
+	back.basis = back.basis * Basis(Vector3.UP, PI)
+	car.respawn(back)
+	race.rivals._index = -1
+	race._farthest = 300.0
+	race._stalled = 0.0
+	await _run(2.5)
+	_check("거꾸로 달리면 알려 줌", race.is_wrong_way() and game._race_hud._message.text == "반대 방향!", game._race_hud._message.text)
+	await _run(3.0)
+	_check("계속 거꾸로 달리면 되돌림", not race.is_wrong_way() and absf(angle_difference(c.headings[race.rivals._index], car.global_rotation.y)) < 0.5)
+	_key(KEY_UP, false)
+	await _run(0.2)
+	var rescues := race._rescues
+	car.respawn(back)
+	await _run(6.0)
+	_check("손을 놓고 있으면 그대로 둠", race._rescues == rescues)
+
+	game.open_menu()
+	await _run(0.1)
+	_press(game, "시험 의견 남기기")
+	for q: Array in Playtest.QUESTIONS:
+		_check("의견: " + q[1], game._menu._lead.text == q[1])
+		_press(game, q[2][0])
+	_check("의견: 끝나면 파일로 묶음", _titles(game) == "파일 보기, 메뉴로", _titles(game))
+	var zips := Array(DirAccess.get_files_at(SaveData.root)).filter(func(f: String) -> bool: return f.ends_with(".zip"))
+	var zip := ZIPReader.new()
+	zip.open(SaveData.root + str(zips[0]))
+	var names := zip.get_files()
+	var laps := zip.read_file("laps.csv").get_string_from_utf8()
+	_check("묶음에 기록·답·PC 정보가 들어 있음", ["laps.csv", "survey.json", "system.json", "save.json"].all(func(f: String) -> bool: return f in names), str(names))
+	_check("기록에 시작과 그만둔 곳이 남음", laps.contains(",launch,") and laps.contains(",coal_quit,") and laps.contains(",championship,auto,"), laps.get_slice("\n", 2))
+	var home := OS.get_environment("USERPROFILE")
+	_check("묶음에 사용자 폴더 이름이 없음", home != "" and Playtest.scrub("a %s\\b %s/c" % [home, home.replace("\\", "/")]) == "a ~\\b ~/c")
+	zip.close()
+	game.free()
+	SaveData.enabled = false
+
+
+func _write_file(file_name: String, text: String) -> void:
+	var file := FileAccess.open(SaveData.root + file_name, FileAccess.WRITE)
+	file.store_string(text)
 
 
 func _suite_laps() -> void:

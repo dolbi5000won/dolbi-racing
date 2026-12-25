@@ -12,16 +12,20 @@ var _lean := Vector2.ZERO
 
 
 func _ready() -> void:
-	var b := MeshBatch.new()
 	var spec := Tuning.spec()
-	CarModel.body(b, Color(str(spec["paint"])), Color(str(spec["accent"])), spec["style"])
-	triangles = b.triangle_count()
-	_body = b.commit(self, CarModel.material(), true)
-	for i in 4:
-		var w := MeshBatch.new()
-		CarModel.wheel(w, Transform3D.IDENTITY)
-		triangles += w.triangle_count()
-		_wheels.append(w.commit(self, CarModel.material(), true))
+	var paint := CarModel.paint_job(Color(str(spec["paint"])), Color(str(spec["accent"])))
+	_body = _part(CarModel.body_mesh(spec["style"]), paint)
+	for x: float in [-1.0, 1.0, -1.0, 1.0]:
+		_wheels.append(_part(CarModel.wheel_mesh(x), paint))
+
+
+func _part(mesh: ArrayMesh, paint: Material) -> Node3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = paint
+	add_child(node)
+	triangles += mesh.surface_get_array_len(0) / 3
+	return node
 
 
 func _physics_process(dt: float) -> void:

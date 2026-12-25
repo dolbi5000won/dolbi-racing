@@ -4,6 +4,8 @@ extends Node
 
 var car: Vehicle
 var race: Race
+## 마지막으로 만진 장치. 시험 기록에 남긴다.
+static var device := "keyboard"
 
 
 func _init() -> void:
@@ -40,6 +42,13 @@ static func _action(action: String, keys: Array, buttons: Array, axis := -1, axi
 		e.axis = axis as JoyAxis
 		e.axis_value = axis_value
 		InputMap.action_add_event(action, e)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		device = "keyboard"
+	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.3):
+		device = "pad"
 
 
 func _physics_process(_dt: float) -> void:

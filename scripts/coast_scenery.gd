@@ -24,6 +24,7 @@ const SHIP_SPOTS: Array[float] = [180.0, 640.0, 1120.0, 1700.0, 1960.0]
 
 var _spots: Array[float] = []
 var _river: Array = []
+var _last_wire := {}  # 앞 전봇대의 전깃줄 끝
 
 var _distance := PackedFloat32Array()
 var _road_y := PackedFloat32Array()
@@ -108,41 +109,22 @@ func _height(k: int) -> float:
 
 
 func _terrain() -> void:
-	var b := MeshBatch.new()
-	for z in _rows - 1:
-		for x in _columns - 1:
-			var ks := [z * _columns + x, z * _columns + x + 1, (z + 1) * _columns + x + 1, (z + 1) * _columns + x]
-			var p: Array[Vector3] = []
-			var top := -INF
-			for n in 4:
-				var h := _height(ks[n])
-				top = maxf(top, h)
-				p.append(Vector3(_origin.x + (x + (1 if n in [1, 2] else 0)) * CELL, h, _origin.y + (z + (1 if n >= 2 else 0)) * CELL))
-			if top < -3.0:
-				continue
-			var color := _grass if _side[ks[0]] == 2 else SAND
-			if _side[ks[0]] == 2 and _distance[ks[0]] > 40.0:
-				color = Color("a58a5e")
-			color = color.darkened(_rng.randf_range(0.0, 0.06))
-			b.quad(p[0], p[1], p[2], p[3], color)
-	b.commit(_parent, MeshBatch.paint())
+	var total := _columns * _rows
+	var heights := PackedFloat32Array()
+	var colors := PackedColorArray()
+	heights.resize(total)
+	colors.resize(total)
+	for k in total:
+		heights[k] = _height(k)
+		if _side[k] == 2:
+			colors[k] = _grass.lerp(Color("a08a5c"), smoothstep(30.0, 52.0, minf(_distance[k], 300.0)))
+		else:
+			colors[k] = SAND
+	_commit_ground(heights, colors, -3.0)
 
 
 func _sea() -> void:
-	var shader := Shader.new()
-	shader.code = "shader_type spatial;
-render_mode unshaded, shadows_disabled;
-varying vec3 world;
-void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	float far = clamp(length(world - CAMERA_POSITION_WORLD) / 900.0, 0.0, 1.0);
-	vec2 p = floor(world.xz * vec2(0.5, 1.2));
-	float wave = sin(p.x * 0.9 + sin(p.y * 0.37) * 3.0 + TIME * 1.3) * sin(p.y * 0.61 - TIME * 0.8 + p.x * 0.13);
-	vec3 water = mix(vec3(0.03, 0.42, 0.50), vec3(0.10, 0.45, 0.72), far);
-	ALBEDO = water + vec3(0.32) * smoothstep(0.86, 0.97, wave) * (1.0 - far);
-}"
-	var m := ShaderMaterial.new()
-	m.shader = shader
+	var m := SurfaceArt.water(Color("0f5f86"), Color("1f8f97"), Daylight.sun_direction(_course.scenery))
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(7000, 7000)
 	plane.material = m
@@ -182,7 +164,7 @@ func _ponds() -> void:
 				KoreaProps.water_wheel(b, Transform3D(Basis(Vector3.UP, _rng.randf_range(0, PI)), center + Vector3(h.x + 0.9, 0.1, h.z)))
 			elif roll < 0.13:
 				_shed(b, Transform3D(Basis(Vector3.UP, PI / 2.0 * (_rng.randi() % 2)), center), Vector3(8, 3.4, 16))
-	b.commit(_parent, MeshBatch.paint())
+	b.commit(_parent, SurfaceArt.solid())
 
 
 ## 소금 창고: 검게 바랜 판자벽과 맞배지붕.
@@ -204,15 +186,12 @@ func _roadside() -> void:
 	var s := 6.0
 	while s < c.length - 10.0:
 		var i := c.index_at(s)
-		var flat := _batch(_flat, s)
 		var solid := _batch(_solid, s)
-		var facing := c.place(s, 0.0).basis.x
 		var salty := c.surfaces[i] == "salt"
 		# 육지 쪽은 전봇대와 해송, 바다 쪽은 갈대. 소금밭 구간은 소금 더미가 늘어선다.
 		if int(s / 6.0) % 7 == 0:
 			var foot := c.place(s, -15.0).origin + Vector3.DOWN * 0.6
-			solid.box(Transform3D(Basis.IDENTITY, foot + Vector3.UP * 4.0), Vector3(0.24, 8.0, 0.24), Color("9a8f80"))
-			solid.box(Transform3D(c.place(s, 0).basis, foot + Vector3.UP * 7.2), Vector3(2.0, 0.14, 0.14), Color("6e655a"))
+			_utility_pole(solid, Transform3D(c.place(s, 0).basis, foot), int(s / 6.0) % 3 == 0)
 		if salty:
 			if int(s / 6.0) % 2 == 0:
 				for side: float in [-1.0, 1.0]:
@@ -222,13 +201,9 @@ func _roadside() -> void:
 			var p := c.place(s, -_rng.randf_range(17.0, 26.0)).origin
 			var tall := _rng.randf_range(6.0, 9.5)
 			if _far_from_road(p, 14.0):
-				flat.sprite(p + Vector3.DOWN * 0.9, facing, Vector2(tall, tall), SurfaceArt.PINE, _rng.randf() < 0.5, Color.WHITE.darkened(_rng.randf_range(0.0, 0.2)))
-		for n in 2:
-			var side := 1.0 if _rng.randf() < 0.7 else -1.0
-			var p := c.place(s + n * 3.0, side * _rng.randf_range(10.6, 14.0)).origin
-			if not salty and _far_from_road(p, 10.2):
-				flat.sprite(p + Vector3.DOWN * 0.15, facing, Vector2(1.8, 1.7), SurfaceArt.REED, _rng.randf() < 0.5)
+				_plant_at("pine", s, p + Vector3.DOWN * 0.8, tall, Color.WHITE.darkened(_rng.randf_range(0.0, 0.2)))
 		s += 6.0
+	_verge(8.0, c.length - 10.0, _grass, 0.35)
 	# 길가의 소금 창고
 	for at: Array in [[250.0, -30.0], [720.0, -27.0], [790.0, -27.0], [1500.0, -30.0], [1690.0, -28.0]]:
 		var xf := c.place(at[0], at[1])
@@ -236,7 +211,32 @@ func _roadside() -> void:
 			_shed(_batch(_solid, at[0]), Transform3D(Basis(Vector3.UP, c.headings[c.index_at(at[0])]), Vector3(xf.origin.x, LAND_Y, xf.origin.z)), Vector3(8, 3.6, 18))
 
 
-## 바다 위의 섬, 육지 쪽 산줄기, 구름.
+## 전깃줄로 이어진 콘크리트 전봇대.
+func _utility_pole(b: MeshBatch, at: Transform3D, transformer: bool) -> void:
+	b.cone(at.origin, 0.19, 9.2, 8, Color("a9a69c"), 0.62)
+	for y: float in [8.7, 7.9]:
+		b.box(at.translated_local(Vector3(0, y, 0)), Vector3(2.3, 0.11, 0.11), Color("7c8084"))
+		for x: float in [-1.0, -0.45, 0.45, 1.0]:
+			b.cone(at * Vector3(x, y + 0.05, 0), 0.07, 0.22, 6, Color("dcdcd4"), 0.6)
+	if transformer:
+		b.cone(at * Vector3(0.42, 6.2, 0), 0.30, 0.95, 10, Color("8e959b"), 0.96)
+		b.cone(at * Vector3(0.42, 7.15, 0), 0.30, 0.08, 10, Color("7a8187"), 0.4)
+	for x: float in [-1.0, 1.0]:  # 노란 안전 띠
+		b.cone(at * Vector3(0, 0.6 + 0.35 * x, 0), 0.196, 0.3, 8, Color("e3b52e") if x > 0 else Color("2b2b2b"), 0.98)
+	for x: float in [-1.0, 1.0]:
+		var from := at * Vector3(x, 8.95, 0)
+		if not _last_wire.has(x) or from.distance_to(_last_wire[x]) > 60.0:
+			_last_wire[x] = from
+			continue
+		var to: Vector3 = _last_wire[x]
+		_last_wire[x] = from
+		for i in 7:
+			var p := from.lerp(to, i / 7.0) + Vector3.DOWN * 4.0 * (i / 7.0) * (1.0 - i / 7.0) * 0.9
+			var q := from.lerp(to, (i + 1) / 7.0) + Vector3.DOWN * 4.0 * ((i + 1) / 7.0) * (1.0 - (i + 1) / 7.0) * 0.9
+			b.quad(p, q, q + Vector3.UP * 0.035, p + Vector3.UP * 0.035, Color("26282b"))
+
+
+## 바다 위의 섬, 육지 쪽 산줄기.
 func _horizon() -> void:
 	var b := MeshBatch.new()
 	var middle := _origin + Vector2(_columns, _rows) * CELL / 2.0
@@ -254,13 +254,12 @@ func _horizon() -> void:
 		var angle := lerpf(PI * 0.52, PI * 1.48, i / 19.0)
 		var far := _rng.randf_range(620, 1350)
 		var r := _rng.randf_range(35, 105) * (0.6 + far / 1300.0)
-		var tone := Color("3f7358").lerp(Color("7ba3ab"), clampf((far - 500.0) / 900.0, 0.0, 1.0))
+		var tone := Color("3d5f48").lerp(Color("7393a0"), clampf((far - 500.0) / 900.0, 0.0, 1.0))
 		KoreaProps.round_hill(b, Vector3(middle.x + cos(angle) * (far + half.x * 0.4), -4, middle.y + sin(angle) * (far + half.y * 0.5)), Vector2(r * 1.4, r), r * _rng.randf_range(0.35, 0.5), tone, _rng)
 	for i in 6:
 		var r := _rng.randf_range(150, 230)
-		KoreaProps.round_hill(b, Vector3(middle.x - half.x + i * half.x * 0.45, -4, middle.y - half.y - _rng.randf_range(260, 520)), Vector2(r * 1.3, r), r * 0.36, Color("5f8a78"), _rng)
-	b.commit(_parent, MeshBatch.paint())
-	_clouds()
+		KoreaProps.round_hill(b, Vector3(middle.x - half.x + i * half.x * 0.45, -4, middle.y - half.y - _rng.randf_range(260, 520)), Vector2(r * 1.3, r), r * 0.36, Color("56776a"), _rng)
+	b.commit(_parent, SurfaceArt.ground(Color("6f8f86"), 0.022))
 
 
 func _in_village(distance: float) -> bool:
@@ -357,7 +356,9 @@ func _famous_places() -> void:
 			continue
 		var title: String = towers.pop_back()
 		if title == "남산타워":
-			KoreaProps.round_hill(b, Vector3(p.x, LAND_Y - 1.0, p.z), Vector2(125, 125), 58.0, Color("4a7a4c"), _rng)
+			var hill := MeshBatch.new()
+			KoreaProps.round_hill(hill, Vector3(p.x, LAND_Y - 1.0, p.z), Vector2(125, 125), 58.0, Color("456a42"), _rng)
+			hill.commit(_parent, SurfaceArt.ground(_rock, 0.05))
 			KoreaLandmarks.namsan_tower(b, Vector3(p.x, 56.0, p.z))
 		else:
 			KoreaLandmarks.lotte_tower(b, Vector3(p.x, LAND_Y, p.z))
@@ -377,7 +378,7 @@ func _famous_places() -> void:
 	var sea := _course.place(ship, 62.0)
 	KoreaLandmarks.turtle_ship(b, Transform3D(Basis(Vector3.UP, _course.headings[_course.index_at(ship)] + 2.5), Vector3(sea.origin.x, SEA_Y + 0.6, sea.origin.z)))
 	placed.append(["거북선", ship])
-	b.commit(_parent, MeshBatch.paint())
+	b.commit(_parent, SurfaceArt.solid())
 
 
 ## 한강: 도로와 나란한 넓은 강, 건너는 다리, 강 건너 아파트 단지와 금빛 빌딩.
@@ -418,7 +419,7 @@ func _river_scene() -> void:
 				KoreaLandmarks.apartment(b, at, _luck.randi_range(12, 22), stripes[(n / 3) % 4])
 			n += 1
 		s += 26.0
-	b.commit(_parent, MeshBatch.paint())
-	water.commit(_parent, MeshBatch.paint(true))
+	b.commit(_parent, SurfaceArt.solid())
+	water.commit(_parent, SurfaceArt.water(Color("1d5f86"), Color("3a86a0"), Daylight.sun_direction(_course.scenery)))
 	_tourist_sign(_river[0] - 25.0, "한강 · 63빌딩")
 	placed.append(["한강 · 63빌딩", _river[0]])

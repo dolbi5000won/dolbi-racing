@@ -5,11 +5,15 @@ extends Node
 signal counted(number: int)
 signal checkpoint_passed(index: int, bonus: float)
 signal ended(finished: bool)
+## 끼이거나 길을 잃은 차를 길 가운데로 되돌렸을 때.
+signal rescued
 
 enum Phase { COUNTDOWN, RACING, FINISHED, TIME_UP }
 
-const TIME_MARGIN := 1.25
 const COUNT_STEP := 0.7
+## 페달을 밟는데도 이 시간 동안 이만큼 나아가지 못하면 되돌린다.
+const RESCUE_SECONDS := 4.0
+const RESCUE_METERS := 5.0
 
 var course: Course
 var car: Vehicle
@@ -17,6 +21,7 @@ var rivals: Rivals
 var log_enabled := true
 ## 타임어택과 연습은 제한 시간이 없다.
 var timed := true
+var mode_name := ""
 
 var phase := Phase.COUNTDOWN
 var time_left := 0.0
@@ -27,24 +32,40 @@ var position := Rivals.COUNT + 1
 var _count_time := 0.0
 var _last_number := 0
 var _split_start := 0.0
+var _farthest := 0.0
+var _stalled := 0.0
+var _walls := 0
+var _drift_time := 0.0
+var _rescues := 0
 
 
 func _ready() -> void:
+	car.wall_hit.connect(func(_s: float) -> void: _walls += 1)
 	start()
 
 
 func start() -> void:
-	if phase == Phase.RACING:
-		_log("restart")
+	give_up("restart")
 	phase = Phase.COUNTDOWN
 	elapsed = 0.0
 	_split_start = 0.0
 	splits.clear()
-	time_left = course.dev_splits[0] * TIME_MARGIN
+	time_left = course.dev_splits[0] * Tuning.time_margin
+	_farthest = course.start_distance
+	_stalled = 0.0
+	_walls = 0
+	_drift_time = 0.0
+	_rescues = 0
 	_count_time = 3.0 * COUNT_STEP
 	_last_number = 4
 	rivals.reset()
 	position = rivals.player_position()
+
+
+## 달리던 중에 그만둘 때(다시 출발, 메뉴로) 어디까지 갔는지 남긴다.
+func give_up(event: String) -> void:
+	if phase == Phase.RACING:
+		_log(event)
 
 
 func can_drive() -> bool:
@@ -76,6 +97,32 @@ func _physics_process(dt: float) -> void:
 			elif timed and time_left <= 0.0:
 				time_left = 0.0
 				_end(Phase.TIME_UP)
+			_drift_time += dt * float(car.is_drifting())
+			_watch_progress(dt)
+
+
+## 벽 사이에 끼이거나 거꾸로 달리면 길 가운데에 앞을 보게 놓는다. 시간은 계속 흐른다.
+func _watch_progress(dt: float) -> void:
+	if phase != Phase.RACING:
+		return
+	if rivals.player.x > _farthest + RESCUE_METERS:
+		_farthest = rivals.player.x
+		_stalled = 0.0
+	elif car.throttle > 0.3 or car.brake > 0.3:
+		_stalled += dt
+	if _stalled < RESCUE_SECONDS:
+		return
+	_stalled = 0.0
+	_farthest = rivals.player.x
+	_rescues += 1
+	car.respawn(course.place(rivals.player.x, 0.0).translated(Vector3.UP * Vehicle.SPAWN_HEIGHT))
+	rescued.emit()
+
+
+## 거꾸로 달리고 있는지.
+func is_wrong_way() -> bool:
+	return phase == Phase.RACING and car.forward_speed > 3.0 \
+		and absf(angle_difference(course.headings[course.index_at(rivals.player.x)], car.global_rotation.y)) > deg_to_rad(110.0)
 
 
 func _pass_gate() -> void:
@@ -84,7 +131,7 @@ func _pass_gate() -> void:
 	if splits.size() > course.checkpoints.size():
 		_end(Phase.FINISHED)
 		return
-	var bonus := course.dev_splits[splits.size()] * TIME_MARGIN
+	var bonus := course.dev_splits[splits.size()] * Tuning.time_margin
 	time_left += bonus
 	checkpoint_passed.emit(splits.size() - 1, bonus if timed else 0.0)
 
@@ -97,4 +144,7 @@ func _end(result: Phase) -> void:
 
 func _log(event: String) -> void:
 	if log_enabled:
-		RunLog.write("%s_%s" % [course.id, event], elapsed, splits)
+		RunLog.write("%s_%s" % [course.id, event], elapsed, splits, {
+			"mode": mode_name, "gearbox": "manual" if car.manual else "auto", "device": PlayerInput.device, "place": position,
+			"meters": roundi(rivals.player.x - course.start_distance), "walls": _walls, "drift_seconds": "%.1f" % _drift_time,
+			"rescues": _rescues, "fps": roundi(Engine.get_frames_per_second())})

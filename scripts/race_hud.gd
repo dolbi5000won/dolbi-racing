@@ -30,9 +30,12 @@ var _message_time := 0.0
 ## 메뉴와 함께 쓰는 굵고 기울어진 글꼴.
 static func font() -> Font:
 	if _font == null:
+		# 획이 겹친 글꼴을 억지로 굵게 하면 글자 안에 선이 생기므로, 처음부터 굵은 글꼴을 쓴다.
+		var bold := SystemFont.new()
+		bold.font_names = ["Malgun Gothic", "Noto Sans KR", "sans-serif"]
+		bold.font_weight = 700
 		_font = FontVariation.new()
-		_font.base_font = ThemeDB.fallback_font
-		_font.variation_embolden = 0.9
+		_font.base_font = bold
 		_font.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.2, 1), Vector2.ZERO)
 	return _font
 
@@ -56,6 +59,7 @@ func _ready() -> void:
 	race.counted.connect(_on_counted)
 	race.checkpoint_passed.connect(_on_checkpoint)
 	race.ended.connect(_on_ended)
+	race.rescued.connect(func() -> void: _say("길로 되돌림", Color.WHITE, 1.4))
 	restart()
 
 
@@ -78,7 +82,8 @@ func _process(dt: float) -> void:
 	_gear.modulate = RED if car.revs() > 0.97 else Color.WHITE
 	_message_time -= dt
 	if _message_time <= 0.0:
-		_message.text = ""
+		_message.text = "반대 방향!" if race.is_wrong_way() else ""
+		_message.modulate = RED
 	_update_note()
 
 
