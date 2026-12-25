@@ -1,7 +1,7 @@
 #!/bin/sh
 # 시험 묶음을 동시에 돌린다. 하나라도 실패하면 1로 끝난다.
 cd "$(dirname "$0")/.." || exit 1
-suites=${*:-basic drift laps input}
+suites=${*:-basic drift laps input coast race}
 out=$(mktemp -d)
 pids=""
 for s in $suites; do
@@ -14,6 +14,8 @@ for s in $suites; do
 	echo "== $s"
 	grep -E "^(PASS|FAIL|ALL|[0-9]+ FAILED)|ERROR|WARNING|   at:" "$out/$s.txt"
 	grep -q "ALL PASSED" "$out/$s.txt" || code=1
+	# 스크립트 오류로 시험이 건너뛰어진 경우도 실패로 본다.
+	if grep -q "SCRIPT ERROR" "$out/$s.txt"; then echo "FAIL  스크립트 오류"; code=1; fi
 done
 rm -r "$out"
 exit $code

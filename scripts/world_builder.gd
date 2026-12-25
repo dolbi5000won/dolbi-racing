@@ -27,19 +27,35 @@ static func patch(parent: Node3D, surface: String, center: Vector3, size: Vector
 
 
 static func course(parent: Node3D, c: Course) -> void:
-	var by_surface := {}
-	for i in c.size():
-		var tris: PackedVector3Array = by_surface.get(c.surfaces[i], PackedVector3Array())
-		var l0 := c.edge(i, c.half_width)
-		var r0 := c.edge(i, -c.half_width)
-		var l1 := c.edge(i + 1, c.half_width)
-		var r1 := c.edge(i + 1, -c.half_width)
-		tris.append_array(PackedVector3Array([l0, l1, r1, l0, r1, r0]))
-		by_surface[c.surfaces[i]] = tris
-	for surface: String in by_surface:
-		_surface_body(parent, surface, by_surface[surface])
+	# 노면 종류와 길이 구간별로 나눠, 화면 밖 구간은 그리지 않게 한다.
+	var chunks := {}
+	for i in c.span_count():
+		var key := "%s:%d" % [c.surfaces[i], i / 100]
+		if not chunks.has(key):
+			chunks[key] = MeshBatch.new()
+		_road_piece(chunks[key], c, i, c.half_width, -c.half_width, 0.0)
+	for key: String in chunks:
+		var surface: String = key.get_slice(":", 0)
+		var batch: MeshBatch = chunks[key]
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(batch.verts)
+		_body(parent, surface, shape)
+		batch.commit(parent, SurfaceArt.road(surface))
 	_walls(parent, c)
-	_finish_line(parent, c)
+	if c.closed:
+		_finish_line(parent, c)
+
+
+static func _road_piece(batch: MeshBatch, c: Course, i: int, left: float, right: float, drop: float) -> void:
+	var down := Vector3.DOWN * drop
+	var first := batch.verts.size()
+	batch.quad(c.edge(i, left) + down, c.edge(i, right) + down, c.edge(i + 1, right) + down, c.edge(i + 1, left) + down, Color.WHITE)
+	var v0 := i * c.spacing / 12.0
+	var v1 := (i + 1) * c.spacing / 12.0
+	var uv := [Vector2(0, v0), Vector2(1, v0), Vector2(1, v1), Vector2(0, v0), Vector2(1, v1), Vector2(0, v1)]
+	for k in 6:
+		batch.uvs[first + k] = uv[k]
 
 
 static func _surface_body(parent: Node3D, surface: String, tris: PackedVector3Array) -> void:
@@ -55,8 +71,11 @@ static func _walls(parent: Node3D, c: Course) -> void:
 	var light := PackedVector3Array()
 	var dark := PackedVector3Array()
 	var visible_up := Vector3.UP * 0.9
+	if not c.closed:
+		for i: int in [0, c.size() - 1]:
+			faces.append_array(_quad(c.edge(i, c.wall_offset) - Vector3.UP, c.edge(i, -c.wall_offset) - Vector3.UP, Vector3.UP * 5.0))
 	for side: float in [-1.0, 1.0]:
-		for i in c.size():
+		for i in c.span_count():
 			var a := c.edge(i, side * c.wall_offset)
 			var b := c.edge(i + 1, side * c.wall_offset)
 			# 충돌 벽은 보이는 것보다 높게 세워 차가 넘어가지 않게 한다.
@@ -75,6 +94,8 @@ static func _walls(parent: Node3D, c: Course) -> void:
 	col.shape = shape
 	body.add_child(col)
 	parent.add_child(body)
+	if c.scenery != "":
+		return
 	_mesh(parent, light, Color("f2f2ee"))
 	_mesh(parent, dark, Color("d2483c"))
 

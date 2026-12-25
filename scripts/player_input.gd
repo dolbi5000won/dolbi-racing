@@ -3,6 +3,7 @@ extends Node
 ## 키보드와 게임패드를 조향, 가속, 제동 값으로 바꾼다.
 
 var car: Vehicle
+var race: Race
 
 
 func _init() -> void:
@@ -38,6 +39,16 @@ static func _action(action: String, keys: Array, buttons: Array, axis := -1, axi
 
 
 func _physics_process(_dt: float) -> void:
+	if race and not race.can_drive():
+		coast_to_stop(car)
+		return
 	car.steer_input = Input.get_axis("steer_left", "steer_right")
 	car.throttle = Input.get_action_strength("throttle")
 	car.brake = Input.get_action_strength("brake")
+
+
+## 출발 전과 경기가 끝난 뒤. 정지 상태에서 제동을 밟으면 후진하므로 멈추면 뗀다.
+static func coast_to_stop(target: Vehicle) -> void:
+	target.steer_input = 0.0
+	target.throttle = 0.0
+	target.brake = 0.6 if target.forward_speed > 1.0 else 0.0

@@ -5,6 +5,7 @@ extends Node
 var course: Course
 var car: Vehicle
 var pace := 0.9
+var race: Race
 
 var _index := -1
 
@@ -14,6 +15,9 @@ func _init() -> void:
 
 
 func _physics_process(_dt: float) -> void:
+	if race and not race.can_drive():
+		PlayerInput.coast_to_stop(car)
+		return
 	_index = course.nearest(car.global_position, _index)
 	var speed := car.linear_velocity.length()
 	var ahead := _index + roundi((6.0 + speed * 0.45) / course.spacing)
@@ -25,8 +29,8 @@ func _physics_process(_dt: float) -> void:
 	car.steer_input = clampf(angle * 3.0, -1.0, 1.0)
 
 	var limit := INF
-	for j in range(0, 50):
-		var i := posmod(_index + j, course.size())
+	for j in range(0, 80):
+		var i := course.wrap_index(_index + j)
 		var grip: float = Tuning.surfaces[course.surfaces[i]]["grip"] * Tuning.car["grip_scale"] * Vehicle.GRAVITY
 		var corner := sqrt(grip / maxf(absf(course.curvature[i]), 0.0001)) * pace
 		limit = minf(limit, sqrt(corner * corner + 2.0 * 7.0 * j * course.spacing))

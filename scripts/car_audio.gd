@@ -80,7 +80,7 @@ func _engine_wave() -> AudioStreamWAV:
 		for h: Array in [[40, 0.35], [80, 0.5], [120, 0.2], [160, 0.28], [240, 0.16], [320, 0.1], [480, 0.06]]:
 			v += sin(TAU * h[0] * t) * float(h[1])
 		samples.append(tanh(v * 1.4) * 0.8)
-	return _wave(samples)
+	return wave(samples, true)
 
 
 func _noise_wave(dark: float, grains: float) -> AudioStreamWAV:
@@ -99,10 +99,10 @@ func _noise_wave(dark: float, grains: float) -> AudioStreamWAV:
 	for i in fade:
 		samples[i] = lerpf(samples[n - fade + i], samples[i], float(i) / fade)
 	samples.resize(n - fade)
-	return _wave(samples)
+	return wave(samples, true)
 
 
-func _wave(samples: PackedFloat32Array) -> AudioStreamWAV:
+static func wave(samples: PackedFloat32Array, looped: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in samples.size():
@@ -111,6 +111,6 @@ func _wave(samples: PackedFloat32Array) -> AudioStreamWAV:
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE
 	wav.data = bytes
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if looped else AudioStreamWAV.LOOP_DISABLED
 	wav.loop_end = samples.size()
 	return wav

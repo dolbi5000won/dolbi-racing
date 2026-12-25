@@ -9,7 +9,7 @@ var _yaw := 0.0
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	far = 1500.0
+	far = 2600.0
 	snap()
 
 

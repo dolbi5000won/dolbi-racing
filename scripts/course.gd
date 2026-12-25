@@ -1,6 +1,7 @@
 class_name Course
 extends RefCounted
 ## 중심선 데이터. 직선과 원호 목록을 일정 간격의 점으로 펼친다.
+## closed면 순환 코스, 아니면 출발점에서 결승선까지 한 번 달리는 코스다.
 
 const STEP := 2.0
 
@@ -14,6 +15,12 @@ var surfaces := PackedStringArray()
 var length := 0.0
 var spacing := STEP
 var closing_error := 0.0
+var closed := true
+var scenery := ""
+var start_distance := 0.0
+var checkpoints: Array[float] = []
+var finish := 0.0
+var dev_splits: Array[float] = []
 
 
 static func load_file(path: String) -> Course:
@@ -22,6 +29,12 @@ static func load_file(path: String) -> Course:
 	c.title = data["name"]
 	c.half_width = data["half_width"]
 	c.wall_offset = data["wall_offset"]
+	c.closed = data.get("closed", true)
+	c.scenery = data.get("scenery", "")
+	c.start_distance = data.get("start", 0.0)
+	c.finish = data.get("finish", 0.0)
+	c.checkpoints.assign(data.get("checkpoints", []))
+	c.dev_splits.assign(data.get("dev_splits", []))
 	for seg: Dictionary in data["segments"]:
 		c.length += _segment_length(seg)
 	var count := roundi(c.length / STEP)
@@ -36,11 +49,14 @@ static func load_file(path: String) -> Course:
 			k = signf(seg["turn_left_deg"]) / float(seg["radius"])
 		while c.points.size() < count and c.points.size() * c.spacing < walked + seg_length - 0.0001:
 			var local := c.points.size() * c.spacing - walked
-			c.points.append(_advance(pos, heading, k, local))
+			var point := _advance(pos, heading, k, local)
+			point.y += float(seg.get("rise", 0.0)) * smoothstep(0.0, seg_length, local)
+			c.points.append(point)
 			c.headings.append(heading + k * local)
 			c.curvature.append(k)
 			c.surfaces.append(seg["surface"])
 		pos = _advance(pos, heading, k, seg_length)
+		pos.y += float(seg.get("rise", 0.0))
 		heading += k * seg_length
 		walked += seg_length
 	c.closing_error = pos.length()
@@ -69,14 +85,58 @@ func size() -> int:
 	return points.size()
 
 
+## 번호를 코스 안으로 되돌린다. 순환 코스는 이어지고, 아니면 끝에서 멈춘다.
+func wrap_index(i: int) -> int:
+	return posmod(i, size()) if closed else clampi(i, 0, size() - 1)
+
+
+func index_at(distance: float) -> int:
+	return wrap_index(floori(distance / spacing))
+
+
+## 이어 붙일 수 있는 구간의 수. 순환 코스는 마지막 점이 첫 점으로 이어진다.
+func span_count() -> int:
+	return size() if closed else size() - 1
+
+
+## 거리와 왼쪽 offset으로 정한 도로 위 위치와 방향.
+func place(distance: float, offset: float) -> Transform3D:
+	var i := index_at(distance)
+	var j := wrap_index(i + 1)
+	var t := clampf(distance / spacing - floorf(distance / spacing), 0.0, 1.0)
+	var heading := lerp_angle(headings[i], headings[j], t)
+	var pos := points[i].lerp(points[j], t) + direction(heading + PI / 2.0) * offset
+	var rise := points[j].y - points[i].y
+	return Transform3D(Basis(Vector3.UP, heading) * Basis(Vector3.RIGHT, atan2(rise, spacing)), pos)
+
+
+## 위치를 (코스를 따라간 거리, 왼쪽 offset)으로 바꾼다. i는 nearest()의 결과.
+func locate(pos: Vector3, i: int) -> Vector2:
+	var d := pos - points[i]
+	return Vector2(i * spacing + d.dot(direction(headings[i])), d.dot(direction(headings[i] + PI / 2.0)))
+
+
+## 지점마다 낼 수 있는 속도. 코너 한계에서 거꾸로 제동 거리를 반영한다.
+func speed_profile(top: float, braking: float) -> PackedFloat32Array:
+	var profile := PackedFloat32Array()
+	profile.resize(size())
+	for i in size():
+		var grip: float = Tuning.surfaces[surfaces[i]]["grip"] * Tuning.car["grip_scale"] * Vehicle.GRAVITY
+		profile[i] = minf(top, sqrt(grip / maxf(absf(curvature[i]), 0.0001)))
+	for i in range(size() - 2, -1, -1):
+		profile[i] = minf(profile[i], sqrt(profile[i + 1] ** 2 + 2.0 * braking * spacing))
+	return profile
+
+
 ## 중심선에서 왼쪽으로 offset만큼 떨어진 점.
 func edge(i: int, offset: float) -> Vector3:
-	i = posmod(i, size())
+	i = wrap_index(i)
 	return points[i] + direction(headings[i] + PI / 2.0) * offset
 
 
 func start_transform() -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, headings[0]), points[0] + Vector3.UP * Vehicle.SPAWN_HEIGHT)
+	var xf := place(start_distance, 0.0)
+	return xf.translated(Vector3.UP * Vehicle.SPAWN_HEIGHT)
 
 
 ## 가장 가까운 중심선 번호. hint가 있으면 그 근처만 찾는다.
@@ -85,7 +145,7 @@ func nearest(pos: Vector3, hint := -1) -> int:
 	var best_d := INF
 	var candidates: Array = range(size()) if hint < 0 else range(hint - 15, hint + 16)
 	for raw: int in candidates:
-		var i := posmod(raw, size())
+		var i := wrap_index(raw)
 		var d := points[i].distance_squared_to(pos)
 		if d < best_d:
 			best_d = d

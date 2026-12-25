@@ -5,7 +5,6 @@ extends Node
 signal lap_finished(seconds: float)
 
 const HISTORY := 10
-const LOG_PATH := "user://laps.csv"
 
 var course: Course
 var car: Vehicle
@@ -78,13 +77,5 @@ func _finish() -> void:
 
 
 func _log(event: String, seconds: float) -> void:
-	if not log_enabled:
-		return
-	var exists := FileAccess.file_exists(LOG_PATH)
-	var file := FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if exists else FileAccess.WRITE)
-	if file == null:
-		return
-	if not exists:
-		file.store_line("time,event,seconds")
-	file.seek_end()
-	file.store_line("%s,%s,%.3f" % [Time.get_datetime_string_from_system(), event, seconds])
+	if log_enabled:
+		RunLog.write(event, seconds)

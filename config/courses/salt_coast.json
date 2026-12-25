@@ -1,0 +1,147 @@
+{
+	"name": "염전 해안길",
+	"closed": false,
+	"scenery": "coast",
+	"half_width": 6.0,
+	"wall_offset": 9.0,
+	"start": 40,
+	"checkpoints": [
+		560,
+		1070,
+		1560
+	],
+	"finish": 2070,
+	"dev_splits": [
+		18.3,
+		17.8,
+		16.0,
+		17.0
+	],
+	"segments": [
+		{
+			"type": "straight",
+			"length": 160,
+			"surface": "asphalt"
+		},
+		{
+			"type": "arc",
+			"radius": 110,
+			"turn_left_deg": 45,
+			"surface": "asphalt"
+		},
+		{
+			"type": "straight",
+			"length": 60,
+			"surface": "dirt"
+		},
+		{
+			"type": "arc",
+			"radius": 70,
+			"turn_left_deg": -80,
+			"surface": "dirt"
+		},
+		{
+			"type": "straight",
+			"length": 90,
+			"surface": "dirt",
+			"rise": 2.5
+		},
+		{
+			"type": "arc",
+			"radius": 90,
+			"turn_left_deg": 50,
+			"surface": "dirt"
+		},
+		{
+			"type": "straight",
+			"length": 130,
+			"surface": "salt",
+			"rise": -2.5
+		},
+		{
+			"type": "arc",
+			"radius": 100,
+			"turn_left_deg": 70,
+			"surface": "salt"
+		},
+		{
+			"type": "arc",
+			"radius": 80,
+			"turn_left_deg": -60,
+			"surface": "salt"
+		},
+		{
+			"type": "straight",
+			"length": 100,
+			"surface": "dirt"
+		},
+		{
+			"type": "arc",
+			"radius": 50,
+			"turn_left_deg": -75,
+			"surface": "dirt"
+		},
+		{
+			"type": "straight",
+			"length": 110,
+			"surface": "asphalt"
+		},
+		{
+			"type": "arc",
+			"radius": 120,
+			"turn_left_deg": 60,
+			"surface": "asphalt"
+		},
+		{
+			"type": "straight",
+			"length": 70,
+			"surface": "dirt",
+			"rise": 2
+		},
+		{
+			"type": "arc",
+			"radius": 60,
+			"turn_left_deg": 95,
+			"surface": "dirt"
+		},
+		{
+			"type": "straight",
+			"length": 60,
+			"surface": "dirt",
+			"rise": -2
+		},
+		{
+			"type": "arc",
+			"radius": 45,
+			"turn_left_deg": -100,
+			"surface": "dirt"
+		},
+		{
+			"type": "straight",
+			"length": 150,
+			"surface": "salt"
+		},
+		{
+			"type": "arc",
+			"radius": 90,
+			"turn_left_deg": 40,
+			"surface": "salt"
+		},
+		{
+			"type": "arc",
+			"radius": 90,
+			"turn_left_deg": -50,
+			"surface": "salt"
+		},
+		{
+			"type": "straight",
+			"length": 180,
+			"surface": "asphalt"
+		},
+		{
+			"type": "straight",
+			"length": 130,
+			"surface": "asphalt"
+		}
+	]
+}

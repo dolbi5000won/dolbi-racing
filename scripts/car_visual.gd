@@ -1,31 +1,26 @@
 class_name CarVisual
 extends Node3D
-## 회색 상자 차. 주행 결과를 받아 보여 주기만 한다.
+## 플레이어 차. 주행 결과를 받아 바퀴와 차체 기울임을 보여 주기만 한다.
 
 var car: Vehicle
+var triangles := 0
+var _body: Node3D
 var _wheels: Array[Node3D] = []
 var _spin := 0.0
+var _last_speed := 0.0
+var _lean := Vector2.ZERO
 
 
 func _ready() -> void:
-	_box(Vector3(1.7, 0.5, 3.9), Vector3(0, 0.2, 0), Color("9aa0a8"))
-	_box(Vector3(1.4, 0.45, 1.8), Vector3(0, 0.65, 0.3), Color("6b7078"))
-	# 앞뒤를 구별할 수 있게 뒤쪽에만 빨간 표시를 둔다.
-	_box(Vector3(1.5, 0.12, 0.05), Vector3(0, 0.3, 1.96), Color("c8362c"))
-	for w in car.wheels:
-		var pivot := Node3D.new()
-		var mesh := MeshInstance3D.new()
-		var tire := CylinderMesh.new()
-		tire.top_radius = Vehicle.WHEEL_RADIUS
-		tire.bottom_radius = Vehicle.WHEEL_RADIUS
-		tire.height = 0.24
-		tire.radial_segments = 10
-		tire.material = _paint(Color("202226"))
-		mesh.mesh = tire
-		mesh.rotation.z = PI / 2.0
-		pivot.add_child(mesh)
-		add_child(pivot)
-		_wheels.append(pivot)
+	var b := MeshBatch.new()
+	CarModel.body(b, Color("dedbd0"), Color("1f8f8a"))
+	triangles = b.triangle_count()
+	_body = b.commit(self, CarModel.material(), true)
+	for i in 4:
+		var w := MeshBatch.new()
+		CarModel.wheel(w, Transform3D.IDENTITY)
+		triangles += w.triangle_count()
+		_wheels.append(w.commit(self, CarModel.material(), true))
 
 
 func _physics_process(dt: float) -> void:
@@ -35,19 +30,9 @@ func _physics_process(dt: float) -> void:
 		var yaw := -car.front_angle if w.is_front else 0.0
 		_wheels[i].position = w.hardpoint + Vector3.DOWN * w.length
 		_wheels[i].basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, _spin)
-
-
-func _box(size: Vector3, at: Vector3, color: Color) -> void:
-	var box := BoxMesh.new()
-	box.size = size
-	box.material = _paint(color)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = box
-	mesh.position = at
-	add_child(mesh)
-
-
-func _paint(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	return m
+	# 물리 차체는 거의 기울지 않으므로 눈에 보이는 차체만 과장해 기울인다.
+	var push := clampf((car.forward_speed - _last_speed) / dt, -14.0, 14.0)
+	_last_speed = car.forward_speed
+	var side := clampf(car.angular_velocity.y * car.forward_speed, -16.0, 16.0)
+	_lean = _lean.lerp(Vector2(push * 0.0035, side * 0.0045), 1.0 - exp(-7.0 * dt))
+	_body.rotation = Vector3(_lean.x, 0, -_lean.y)
