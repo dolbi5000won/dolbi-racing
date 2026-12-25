@@ -31,8 +31,13 @@ func _physics_process(_dt: float) -> void:
 	var limit := INF
 	for j in range(0, 80):
 		var i := course.wrap_index(_index + j)
-		var grip: float = Tuning.surfaces[course.surfaces[i]]["grip"] * Tuning.car["grip_scale"] * Vehicle.GRAVITY
+		var grip := Tuning.grip(course.surfaces[i]) * Vehicle.GRAVITY
 		var corner := sqrt(grip / maxf(absf(course.curvature[i]), 0.0001)) * pace
 		limit = minf(limit, sqrt(corner * corner + 2.0 * 7.0 * j * course.spacing))
 	car.throttle = 1.0 if speed < limit else 0.0
 	car.brake = clampf((speed - limit) * 0.4, 0.0, 1.0)
+	if car.manual:
+		if car.revs() > 0.96:
+			car.shift(1)
+		elif car.gear > 0 and speed < Vehicle.GEARS[car.gear - 1] * Tuning.car["top_speed"] * 0.85:
+			car.shift(-1)

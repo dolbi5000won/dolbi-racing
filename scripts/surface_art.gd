@@ -3,9 +3,12 @@ extends RefCounted
 ## 노면 무늬와 풍경 그림을 코드로 그린다. 외부 이미지를 쓰지 않아 권리 문제가 없다.
 
 const SIZE := 128
-## 그림 한 장(256x128) 안에서 각 그림의 자리.
-const PINE := Rect2(0, 0, 0.375, 0.75)
-const REED := Rect2(0.375, 0, 0.125, 0.25)
+## 그림 한 장(256x256) 안에서 각 그림의 자리.
+const PINE := Rect2(0, 0, 0.375, 0.375)
+const REED := Rect2(0.375, 0, 0.125, 0.125)
+const MAPLE := Rect2(0, 0.5, 0.375, 0.375)
+const BIRCH := Rect2(0.375, 0.5, 0.25, 0.375)
+const SPRUCE := Rect2(0.625, 0.5, 0.25, 0.375)
 
 static var _roads: Dictionary[String, Material] = {}
 static var _billboards: Material
@@ -83,7 +86,7 @@ static func billboards() -> Material:
 		return _billboards
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var image := Image.create(256, 128, false, Image.FORMAT_RGBA8)
+	var image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0.2, 0.35, 0.2, 0.0))
 	# 해송: 휘어진 줄기와 층층이 퍼진 잎.
 	for y in range(30, 96):
@@ -117,6 +120,7 @@ static func billboards() -> Material:
 		else:
 			image.fill_rect(Rect2i(x + 3, 11, 2, 9), Color("e9b88f"))
 			image.fill_rect(Rect2i(x + 15, 11, 2, 9), Color("e9b88f"))
+	_mountain_trees(image, rng)
 	image.generate_mipmaps()
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ImageTexture.create_from_image(image)
@@ -130,8 +134,32 @@ static func billboards() -> Material:
 	return m
 
 
+## 단풍나무와 자작나무 잎은 밝은 회색으로 그려 정점 색으로 물들인다.
+static func _mountain_trees(image: Image, rng: RandomNumberGenerator) -> void:
+	image.fill_rect(Rect2i(44, 190, 8, 34), Color("5a3b2a"))
+	for i in 46:
+		var a := rng.randf_range(0, TAU)
+		var r := sqrt(rng.randf())
+		var at := Vector2(48 + cos(a) * r * 34.0, 166 + sin(a) * r * 26.0)
+		var light := clampf(1.02 - (at.y - 140.0) / 130.0, 0.6, 1.0) * rng.randf_range(0.88, 1.0)
+		_blob(image, at, Vector2(rng.randf_range(8, 12), rng.randf_range(7, 10)), Color(light, light, light))
+	for x: int in [116, 128, 140]:
+		var lean := (x - 128) / 3
+		for y in range(140, 224):
+			image.fill_rect(Rect2i(x + lean * (224 - y) / 60, y, 4, 1), Color("3a3a38") if rng.randf() < 0.14 else Color("eceae2"))
+	for i in 24:
+		var light := rng.randf_range(0.75, 1.0)
+		_blob(image, Vector2(128 + rng.randf_range(-22, 22), rng.randf_range(136, 184)), Vector2(8, 6), Color(light, light, light))
+	image.fill_rect(Rect2i(189, 212, 6, 12), Color("4b3426"))
+	for y in range(130, 214):
+		var t := (y - 130) / 84.0
+		var half := (4.0 + 24.0 * t) * (0.72 + 0.28 * fmod(t * 6.0, 1.0))
+		for x in range(int(192 - half), int(192 + half) + 1):
+			image.set_pixel(x, y, Color("2b5d43").lightened(0.13 * (1.0 - fmod(t * 6.0, 1.0)) + rng.randf_range(0.0, 0.06)))
+
+
 static func spectator(i: int) -> Rect2:
-	return Rect2((128 + (i % 6) * 20) / 256.0, 0, 20 / 256.0, 0.25)
+	return Rect2((128 + (i % 6) * 20) / 256.0, 0, 20 / 256.0, 0.125)
 
 
 static func _blob(image: Image, center: Vector2, radius: Vector2, color: Color) -> void:

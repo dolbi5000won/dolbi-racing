@@ -1,0 +1,253 @@
+class_name Menu
+extends CanvasLayer
+## 첫 화면, 코스와 차량 선택, 설정, 일시 정지, 결과. 키보드 방향키와 패드로만 다룬다.
+
+signal chosen(session: Session)
+signal car_previewed(id: String)
+signal resumed
+signal restart_asked
+signal next_asked
+signal quit_asked
+
+const YELLOW := Color("ffd83d")
+const INK := Color("14202b")
+const VOICES := {"ko": "한국어", "en": "English"}
+
+var _shade := TextureRect.new()
+var _title := Label.new()
+var _list := VBoxContainer.new()
+var _info := Label.new()
+var _hint := Label.new()
+var _back := Callable()
+var _session: Session
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 5
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.04, 0.10, 0.16, 0.88))
+	fade.set_color(1, Color(0.04, 0.10, 0.16, 0.0))
+	var fill := GradientTexture2D.new()
+	fill.gradient = fade
+	fill.fill_from = Vector2(0.3, 0)
+	fill.fill_to = Vector2(1, 0.12)
+	_shade.texture = fill
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.anchor_right = 0.62
+	_shade.anchor_bottom = 1.0
+	add_child(_shade)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.offset_left = 64
+	column.offset_top = 44
+	column.offset_bottom = -20
+	column.add_theme_constant_override("separation", 16)
+	add_child(column)
+	_style(_title, 54, YELLOW)
+	_style(_info, 21, Color("dfe9ee"))
+	_style(_hint, 15, Color("a9bcc6"))
+	_list.add_theme_constant_override("separation", 2)
+	_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for part: Control in [_title, _list, _info, _hint]:
+		column.add_child(part)
+	hide()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+		return
+	get_viewport().set_input_as_handled()
+	if _back.is_valid():
+		_back.call()
+
+
+func close() -> void:
+	hide()
+	for child in _list.get_children():
+		child.queue_free()
+
+
+func show_title() -> void:
+	_session = null
+	var record := ""
+	if not SaveData.championship.is_empty():
+		record = "챔피언십 최고  %d위   %s" % [SaveData.championship["place"], Session.clock(SaveData.championship["time"])]
+	_open("돌비 랠리", [
+		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "세 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
+		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
+		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
+		["설정", show_settings.bind(show_title), "음성, 음량, 진동, 전체 화면"],
+		["끝내기", func() -> void: get_tree().quit(), ""],
+	], Callable(), record)
+
+
+func _pick_mode(mode: Session.Mode) -> void:
+	_session = Session.new()
+	_session.mode = mode
+	_session.car = SaveData.settings["car"]
+	_session.manual = SaveData.settings["manual"]
+	if mode == Session.Mode.CHAMPIONSHIP:
+		_show_cars()
+	else:
+		_show_courses()
+
+
+func _show_courses() -> void:
+	var places := Session.COURSES + (Session.GROUNDS if _session.mode == Session.Mode.PRACTICE else [])
+	var entries: Array = []
+	for i in places.size():
+		var note: String = places[i]["note"]
+		if SaveData.best.has(places[i]["id"]):
+			note += "\n최고 기록  " + Session.clock(SaveData.best[places[i]["id"]]["time"])
+		entries.append([places[i]["name"], func() -> void:
+			_session.course = i
+			_show_cars(), note])
+	_open(Session.MODE_NAMES[_session.mode], entries, show_title)
+
+
+func _show_cars() -> void:
+	var entries: Array = []
+	for id: String in Tuning.cars:
+		var spec: Dictionary = Tuning.cars[id]
+		var stats: Array = spec["stats"]
+		var note := "%s\n%s\n\n최고 속도  %s\n가속  %s\n안정감  %s" % [spec["kind"], spec["note"], _bar(stats[0]), _bar(stats[1]), _bar(stats[2])]
+		entries.append([spec["name"], func() -> void:
+			_session.car = id
+			_show_gearbox(), note, func() -> void: car_previewed.emit(id)])
+	var back := show_title if _session.mode == Session.Mode.CHAMPIONSHIP else _show_courses
+	_open("차량", entries, back, "", Tuning.cars.keys().find(_session.car))
+
+
+func _show_gearbox() -> void:
+	var go := func(manual: bool) -> void:
+		_session.manual = manual
+		SaveData.settings["car"] = _session.car
+		SaveData.settings["manual"] = manual
+		SaveData.save()
+		chosen.emit(_session)
+	_open("변속", [
+		["자동", go.bind(false), "변속은 맡기고 조향과 드리프트에 집중한다."],
+		["수동", go.bind(true), "알맞은 단을 쓰면 자동보다 조금 빠르다.\n올림 E · RB     내림 Q · LB"],
+	], _show_cars, "", int(_session.manual))
+
+
+func show_settings(back: Callable, focus := 0) -> void:
+	var s := SaveData.settings
+	var change := func(index: int, key: String, value: Variant) -> void:
+		s[key] = value
+		SaveData.save()
+		apply_settings()
+		show_settings(back, index)
+	var volume: float = s["volume"]
+	_open("설정", [
+		["코드라이버  %s" % VOICES[s["voice"]], func() -> void: change.call(0, "voice", "en" if s["voice"] == "ko" else "ko"), "다음 경기부터 바뀐다. 지금 음성은 녹음 전의 임시 음성이다."],
+		["음량  %d%%" % roundi(volume * 100), func() -> void: change.call(1, "volume", 0.0 if volume > 0.95 else snappedf(volume + 0.2, 0.2)), "누를 때마다 20%씩 커진다."],
+		["패드 진동  %s" % ("켬" if s["vibration"] else "끔"), func() -> void: change.call(2, "vibration", not s["vibration"]), "노면에 따라 진동이 달라진다."],
+		["전체 화면  %s" % ("켬" if s["fullscreen"] else "끔"), func() -> void: change.call(3, "fullscreen", not s["fullscreen"]), ""],
+		["돌아가기", back, ""],
+	], back, "", focus)
+
+
+static func apply_settings() -> void:
+	AudioServer.set_bus_volume_linear(0, SaveData.settings["volume"])
+	if DisplayServer.get_name() == "headless":
+		return
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	if SaveData.settings["fullscreen"] != full:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if SaveData.settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func show_pause() -> void:
+	_open("일시 정지", [
+		["계속 달리기", resumed.emit, ""],
+		["다시 출발", restart_asked.emit, "R · Y를 눌러도 된다."],
+		["설정", show_settings.bind(show_pause), ""],
+		["메뉴로", quit_asked.emit, "지금 경기는 저장되지 않는다."],
+	], resumed.emit)
+
+
+## 한 코스를 마쳤을 때. note에는 새 기록 같은 한 줄 소식을 넣는다.
+func show_result(session: Session, race: Race, note: String) -> void:
+	var finished := race.phase == Race.Phase.FINISHED
+	var lines: Array[String] = []
+	if note != "":
+		lines.append(note + "\n")
+	for i in race.splits.size():
+		lines.append("구간 %d    %.2f초" % [i + 1, race.splits[i]])
+	if finished:
+		lines.append("합계    %s" % Session.clock(race.elapsed))
+	var title := "시간 초과"
+	if finished:
+		title = "%d위로 완주" % race.position if session.has_rivals() else "완주"
+	var entries: Array = []
+	if finished and session.has_next():
+		var next: String = Session.COURSES[session.course + 1]["name"]
+		entries.append(["다음 코스: " + next, next_asked.emit, ""])
+	elif finished and session.is_complete():
+		entries.append(["최종 결과", _show_final.bind(session), ""])
+	entries.append(["다시 달리기", restart_asked.emit, ""])
+	entries.append(["메뉴로", quit_asked.emit, ""])
+	_open(title, entries, Callable(), "\n".join(lines))
+
+
+func _show_final(session: Session) -> void:
+	var last: Dictionary = session.results[-1]
+	var better := SaveData.submit_championship(last["place"], session.total_time(), session.car)
+	var lines: Array[String] = []
+	if better:
+		lines.append("최고 성적!\n")
+	for r in session.results:
+		lines.append("%s    %d위    %s" % [r["name"], r["place"], Session.clock(r["time"])])
+		lines.append("      구간  " + "  ".join(r["splits"].map(func(t: float) -> String: return "%.2f" % t)))
+	lines.append("\n합계  %s     재출발 %d번     차량 %s" % [Session.clock(session.total_time()), session.retries, Tuning.cars[session.car]["name"]])
+	_open("챔피언십 최종 %d위" % last["place"], [["메뉴로", quit_asked.emit, ""]], quit_asked.emit, "\n".join(lines))
+
+
+## entries: [글자, 눌렀을 때, 설명, (선택) 골랐을 때]
+func _open(title: String, entries: Array, back: Callable, info := "", focus := 0) -> void:
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_back = back
+	_title.text = title
+	_info.text = info
+	_hint.text = "방향키 · 스틱  고르기     Enter · A  결정" + ("     Esc · B  뒤로" if back.is_valid() else "")
+	show()
+	var buttons: Array[Button] = []
+	for entry: Array in entries:
+		var b := Button.new()
+		b.text = entry[0]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.focus_mode = Control.FOCUS_ALL
+		_style(b, 32, Color.WHITE)
+		for state in ["font_focus_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(state, YELLOW)
+		for state in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		b.pressed.connect(entry[1])
+		b.mouse_entered.connect(b.grab_focus)
+		b.focus_entered.connect(func() -> void:
+			if entry[2] != "":
+				_info.text = entry[2] + ("\n\n" + info if info != "" else "")
+			if entry.size() > 3:
+				(entry[3] as Callable).call())
+		_list.add_child(b)
+		buttons.append(b)
+	for i in buttons.size():  # 끝에서 처음으로 이어진다
+		buttons[i].focus_neighbor_top = buttons[i - 1].get_path()
+		buttons[i].focus_neighbor_bottom = buttons[(i + 1) % buttons.size()].get_path()
+	buttons[clampi(focus, 0, buttons.size() - 1)].grab_focus()
+
+
+func _style(c: Control, size: int, color: Color) -> void:
+	c.add_theme_font_override("font", RaceHud.font())
+	c.add_theme_font_size_override("font_size", size)
+	c.add_theme_color_override("font_color", color)
+	c.add_theme_color_override("font_outline_color", INK)
+	c.add_theme_constant_override("outline_size", maxi(size / 5, 5))
+
+
+static func _bar(value: float) -> String:
+	return "■".repeat(int(value)) + "□".repeat(5 - int(value))

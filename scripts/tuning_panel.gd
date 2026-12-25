@@ -9,7 +9,7 @@ const NAMES := {
 	"hold_response": "각도 반응 속도", "counter_steer": "반대 조향 도움", "align_time": "탈출 정렬 시간 (초)",
 	"accel": "가속", "brake": "제동", "top_speed": "최고 속도", "rear_drive": "뒷바퀴 구동 비율",
 	"steer_low_deg": "조향각: 저속", "steer_high_deg": "조향각: 고속", "steer_response": "조향 반응",
-	"grip_scale": "전체 접지 배율", "force_coupling": "가속 중 옆힘 감소", "spring": "스프링", "damper": "댐퍼",
+	"grip_scale": "전체 접지 배율", "loose_grip": "흙길 접지 배율", "traction": "구동 접지 배율", "force_coupling": "가속 중 옆힘 감소", "spring": "스프링", "damper": "댐퍼",
 	"body_roll": "차체 기울기", "wall_keep_graze": "벽 스침 속도 유지", "wall_keep_head_on": "벽 정면 속도 유지",
 	"grip": "접지 계수", "slip_limit_deg": "접지 한계각", "rumble": "진동",
 }
@@ -47,22 +47,23 @@ func _ready() -> void:
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
-	_rebuild()
+	rebuild()
 
 
 func _reload(use_saved: bool) -> void:
 	Tuning.load_all(use_saved)
-	_rebuild()
+	rebuild()
 	_status.text = "저장값을 불러왔습니다." if use_saved else "기본값으로 되돌렸습니다."
 
 
-func _rebuild() -> void:
+## 차를 바꿔 타면 새 차의 수치로 다시 채운다.
+func rebuild() -> void:
 	for child in _list.get_children():
 		child.queue_free()
 	_section("드리프트", Tuning.drift)
 	for surface: String in Tuning.surfaces:
 		_section(Hud.SURFACE_NAMES[surface], Tuning.surfaces[surface])
-	_section("차량", Tuning.car)
+	_section("차량: %s" % Tuning.spec()["name"], Tuning.car)
 
 
 func _section(title: String, values: Dictionary) -> void:

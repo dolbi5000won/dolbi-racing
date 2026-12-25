@@ -13,7 +13,8 @@ var _lean := Vector2.ZERO
 
 func _ready() -> void:
 	var b := MeshBatch.new()
-	CarModel.body(b, Color("dedbd0"), Color("1f8f8a"))
+	var spec := Tuning.spec()
+	CarModel.body(b, Color(str(spec["paint"])), Color(str(spec["accent"])), spec["style"])
 	triangles = b.triangle_count()
 	_body = b.commit(self, CarModel.material(), true)
 	for i in 4:

@@ -11,7 +11,6 @@ const NOISE := {
 	"salt": [0.1, 0.0, -18.0],
 	"mud": [0.95, 0.06, -7.0],
 }
-const GEAR_TOPS: Array[float] = [13.0, 21.0, 30.0, 39.0, 52.0]
 
 var car: Vehicle
 var _engine: AudioStreamPlayer
@@ -32,12 +31,7 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	var speed := car.linear_velocity.length()
-	var gear := 0
-	while gear < GEAR_TOPS.size() - 1 and speed > GEAR_TOPS[gear]:
-		gear += 1
-	var low := GEAR_TOPS[gear - 1] * 0.6 if gear > 0 else 0.0
-	var revs := clampf((speed - low) / (GEAR_TOPS[gear] - low), 0.0, 1.0)
-	_engine.pitch_scale = move_toward(_engine.pitch_scale, 0.7 + revs * 1.5 + car.throttle * 0.1, 6.0 * dt)
+	_engine.pitch_scale = move_toward(_engine.pitch_scale, 0.7 + car.revs() * 1.5 + car.throttle * 0.1, 6.0 * dt)
 	_engine.volume_db = lerpf(-21.0, -14.0, car.throttle)
 
 	var moving := clampf(speed / 25.0, 0.0, 1.0)
@@ -58,7 +52,7 @@ func _physics_process(dt: float) -> void:
 	if _rumble_timer <= 0.0:
 		_rumble_timer = 0.08
 		var rough := car.surface_average("rumble") * moving
-		for pad in Input.get_connected_joypads():
+		for pad in Input.get_connected_joypads() if SaveData.settings["vibration"] else []:
 			Input.start_joy_vibration(pad, clampf(rough + sliding * 0.15, 0.0, 1.0), clampf(rough * 0.5 + _hit, 0.0, 1.0), 0.16)
 
 

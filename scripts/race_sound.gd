@@ -3,8 +3,8 @@ extends Node
 ## 신호음, 파도 소리, 코드라이버. 코드라이버는 녹음 전까지 tools/make_temp_voice.ps1로 만든 임시 음성이다.
 
 const RATE := 22050
-const VOICE_DIR := "res://assets/voice/ko/"
-const CLIPS: Array[String] = ["left_1", "left_2", "left_3", "left_4", "right_1", "right_2", "right_3", "right_4", "salt"]
+const VOICE_DIR := "res://assets/voice/%s/"
+const CLIPS: Array[String] = ["left_1", "left_2", "left_3", "left_4", "right_1", "right_2", "right_3", "right_4", "salt", "mud", "gravel"]
 
 var race: Race
 var _voice := AudioStreamPlayer.new()
@@ -19,7 +19,7 @@ func _ready() -> void:
 	_add("win", _tone([523.0, 659.0, 784.0, 1047.0], 0.2), -7.0)
 	_add("lose", _tone([392.0, 330.0, 262.0], 0.28), -8.0)
 	_add("bump", _tone([95.0], 0.12), -4.0)
-	var waves := _add("waves", _waves(), -20.0)
+	var waves := _add("waves", _waves(), -20.0 if race.course.scenery == "coast" else -29.0)  # 산에서는 바람 소리로 쓴다
 	waves.play()
 	race.counted.connect(func(n: int) -> void: _players["high" if n == 0 else "low"].play())
 	race.checkpoint_passed.connect(func(_i: int, _b: float) -> void: _players["gate"].play())
@@ -30,11 +30,13 @@ func _ready() -> void:
 	_voice.volume_db = -3.0
 	add_child(_voice)
 	for clip in CLIPS:
-		_clips[clip] = load(VOICE_DIR + clip + ".wav")
+		_clips[clip] = load(VOICE_DIR % SaveData.settings["voice"] + clip + ".wav")
 
 
-## 코드라이버 안내. 앞 안내가 남아 있으면 끊고 새 안내를 한다.
-func say(clip: String) -> void:
+## 코드라이버 안내. 앞 안내가 남아 있으면 끊고 새 안내를 한다. 노면 안내는 코너 안내를 끊지 않는다.
+func say(clip: String, is_corner := true) -> void:
+	if not is_corner and _voice.playing:
+		return
 	_voice.stream = _clips[clip]
 	_voice.play()
 

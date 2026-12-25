@@ -15,8 +15,8 @@ static func build(course: Course) -> Array[Note]:
 	var notes: Array[Note] = []
 	var i := 0
 	while i < course.size():
-		if i > 0 and course.surfaces[i] == "salt" and course.surfaces[i - 1] != "salt":
-			notes.append(_note(i, i, course, 0, 0, "salt"))
+		if i > 0 and course.surfaces[i] in ["salt", "mud", "gravel"] and course.surfaces[i - 1] != course.surfaces[i]:
+			notes.append(_note(i, i, course, 0, 0, course.surfaces[i]))
 		var k := course.curvature[i]
 		if is_zero_approx(k):
 			i += 1

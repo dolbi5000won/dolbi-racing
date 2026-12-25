@@ -1,6 +1,7 @@
 class_name Tuning
 extends RefCounted
 ## 차량, 드리프트, 노면 수치. 달리면서 바꿀 수 있도록 매 물리 프레임에 읽는다.
+## 차량마다 다른 값은 cars 안에 적고, 고른 차의 값을 공통 값 위에 덮어 car와 drift를 만든다.
 
 const DEFAULT_PATH := "res://config/tuning.json"
 const USER_PATH := "user://tuning.json"
@@ -8,25 +9,56 @@ const USER_PATH := "user://tuning.json"
 static var car: Dictionary = {}
 static var drift: Dictionary = {}
 static var surfaces: Dictionary = {}
+static var cars: Dictionary = {}
+static var selected := "chadol"
+
+static var _common: Dictionary = {}
 
 
 ## 기본값을 읽고, use_saved면 플레이어가 저장한 값을 그 위에 덮어쓴다.
 static func load_all(use_saved := true) -> void:
-	var data := read_json(DEFAULT_PATH)
+	_common = read_json(DEFAULT_PATH)
 	if use_saved and FileAccess.file_exists(USER_PATH):
-		_overlay(data, read_json(USER_PATH))
-	car = data["car"]
-	drift = data["drift"]
-	surfaces = data["surfaces"]
+		_overlay(_common, read_json(USER_PATH))
+	surfaces = _common["surfaces"]
+	cars = _common["cars"]
+	select_car(selected)
+
+
+static func select_car(id: String) -> void:
+	selected = id if cars.has(id) else cars.keys()[0]
+	car = (_common["car"] as Dictionary).merged(spec()["car"], true)
+	drift = (_common["drift"] as Dictionary).merged(spec()["drift"], true)
+
+
+## 고른 차와 상관없는 공통 차량 값.
+static func common(key: String) -> float:
+	return _common["car"][key]
+
+
+## 고른 차의 이름, 모양, 색.
+static func spec() -> Dictionary:
+	return cars[selected]
+
+
+## 노면과 차의 성격을 합친 접지 계수.
+static func grip(surface: String) -> float:
+	var base: float = surfaces[surface]["grip"] * car["grip_scale"]
+	return base if surface == "asphalt" else base * car["loose_grip"]
 
 
 ## 에디터에서 실행 중이면 프로젝트 설정 파일에, 배포판이면 사용자 폴더에 저장한다.
 static func save() -> String:
+	for part: String in ["car", "drift"]:
+		var own: Dictionary = spec()[part]
+		var values := car if part == "car" else drift
+		for key: String in values:
+			(own if own.has(key) else _common[part])[key] = values[key]
 	var path := DEFAULT_PATH if OS.has_feature("editor") else USER_PATH
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return "저장 실패: %s" % error_string(FileAccess.get_open_error())
-	file.store_string(JSON.stringify({"car": car, "drift": drift, "surfaces": surfaces}, "\t", false))
+	file.store_string(JSON.stringify(_common, "\t", false))
 	return "저장됨: %s" % ProjectSettings.globalize_path(path)
 
 

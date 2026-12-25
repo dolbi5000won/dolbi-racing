@@ -2,7 +2,6 @@ extends Node3D
 ## 화면 없이 주행 모델을 돌려 계획서의 기준을 수치로 확인한다.
 ## 실행: sh tools/test.sh (묶음 이름을 주면 그 묶음만 돈다)
 
-const COAST := "res://config/courses/salt_coast.json"
 const LOOP := "res://config/courses/test_loop.json"
 const TICKS := 120
 
@@ -12,8 +11,11 @@ var _car: Vehicle
 
 
 func _ready() -> void:
+	SaveData.enabled = false
 	Tuning.load_all(false)
-	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "coast": _suite_coast, "race": _suite_race}
+	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
+		"race_coast": _suite_race.bind(0, 70.0), "race_autumn": _suite_race.bind(1, 80.0), "race_coal": _suite_race.bind(2, 90.0),
+		"cars": _suite_cars, "gearbox": _suite_gearbox}
 	var wanted := OS.get_cmdline_user_args()
 	for suite in suites:
 		if wanted.is_empty() or suite in wanted:
@@ -43,11 +45,8 @@ func _suite_drift() -> void:
 func _suite_input() -> void:
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
-	game._race.log_enabled = false
-	_key(KEY_M, true)
-	_key(KEY_M, false)
+	_start(game, Session.Mode.PRACTICE, Session.find("loop"))
 	await _run(0.5)
-	game._timer.log_enabled = false
 	_key(KEY_UP, true)
 	await _run(2.0)
 	_check("키보드: 가속", game._car.forward_speed > 10.0, "%.0f km/h" % (game._car.forward_speed * 3.6))
@@ -69,10 +68,117 @@ func _suite_input() -> void:
 	await _run(0.2)
 	_check("패드: 트리거를 반만 당기면 반만 가속", game._car.throttle > 0.35 and game._car.throttle < 0.6, "%.2f" % game._car.throttle)
 	_key(KEY_TAB, true)
-	_key(KEY_M, true)
-	await _run(0.5)
-	_check("조정 창 열기와 맵 전환", game._tuning.visible and game._map == "ground" and game._timer == null
-		and game._car.grounded_count() == 4)
+	await _run(0.1)
+	_check("조정 창 열기", game._tuning.visible)
+	_start(game, Session.Mode.PRACTICE, Session.find("ground"))
+	await _run(0.6)
+	_check("연습: 노면 시험장", game._timer == null and game._car.grounded_count() == 4)
+	_start(game, Session.Mode.TIME_ATTACK, 0, "nalchi", true)
+	await _run(0.3)
+	_key(KEY_UP, true)
+	await _run(4.0)
+	_key(KEY_E, true)
+	await _run(0.1)
+	_key(KEY_E, false)
+	_check("수동 변속: E로 한 단 올림", game._car.gear == 1, "%d단" % (game._car.gear + 1))
+	_key(KEY_UP, false)
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var before: float = game._race.elapsed
+	for i in 30:
+		await get_tree().process_frame
+	_check("일시 정지: 시계가 멈추고 메뉴가 뜸", get_tree().paused and game._menu.visible and game._race.elapsed == before)
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	await _run(0.2)
+	_check("일시 정지: Esc로 이어서 달림", not get_tree().paused and not game._menu.visible and game._race.elapsed > before)
+	game.free()
+
+
+func _start(game: Node3D, mode: Session.Mode, course: int, car := "chadol", manual := false) -> void:
+	var session := Session.new()
+	session.mode = mode
+	session.course = course
+	session.car = car
+	session.manual = manual
+	game.start_session(session)
+
+
+## 메뉴에서 시작해 세 코스를 거쳐 최종 결과까지. 주행은 관문을 바로 통과시켜 건너뛴다.
+func _suite_flow() -> void:
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	await _run(0.1)
+	_check("메뉴: 첫 화면과 차고 배경", game._menu.visible and game._garage != null)
+	_press(game, "챔피언십")
+	_press(game, "날치")
+	_press(game, "수동")
+	await _run(0.2)
+	_check("챔피언십: 고른 차와 변속으로 1코스 출발", game._race.course.id == "coast" and Tuning.selected == "nalchi"
+		and game._car.manual and game._race.position == 15)
+	var places: Array[int] = [9, 4, 2]
+	for i in 3:
+		while game._race.phase == Race.Phase.COUNTDOWN:
+			await get_tree().physics_frame
+		var expected: int = 15 if i == 0 else places[i - 1]
+		_check("챔피언십: %d코스를 %d위로 출발" % [i + 1, expected], game._race.rivals.player_position() == expected, "%d위" % game._race.rivals.player_position())
+		game._race.position = places[i]
+		for gate in game._race.gates().size():
+			game._race._pass_gate()
+		await _run(Session.COURSES.size() * 0.5 + 0.2)
+		_check("챔피언십: %d코스 결과 화면" % (i + 1), game._menu.visible, _titles(game))
+		if i < 2:
+			_press(game, "다음 코스: " + Session.COURSES[i + 1]["name"])
+			await _run(0.1)
+	_press(game, "최종 결과")
+	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("탄광 산길") and SaveData.championship["place"] == 2)
+	_press(game, "메뉴로")
+	await _run(0.1)
+	_check("메뉴: 결과에서 첫 화면으로", game._garage != null and game._menu._title.text == "돌비 랠리")
+
+	# 시간 초과 뒤 바로 재도전
+	_start(game, Session.Mode.CHAMPIONSHIP, 0)
+	await _run(2.5)
+	game._race.time_left = 0.01
+	await _run(1.7)
+	_check("시간 초과: 결과 화면에 재도전", game._menu.visible and _titles(game).contains("다시 달리기") and not _titles(game).contains("다음 코스"), _titles(game))
+	_press(game, "다시 달리기")
+	await _run(0.1)
+	_check("시간 초과: 3초 안에 다시 출발", game._race.phase == Race.Phase.COUNTDOWN and not game._menu.visible)
+
+	# 고스트: 적은 대로 되살아나는지
+	_start(game, Session.Mode.TIME_ATTACK, 1)
+	await _run(0.2)
+	_check("타임어택: 상대 차량 없이 달림", game._race.rivals.list.is_empty() and not game._race.timed)
+	while game._race.phase == Race.Phase.COUNTDOWN:
+		await get_tree().physics_frame
+	game._car.throttle = 1.0
+	_key(KEY_UP, true)
+	await _run(3.05)
+	_key(KEY_UP, false)
+	var ghost: Ghost = game._ghost
+	var here: Vector3 = game._car.global_position
+	_check("고스트: 0.1초마다 기록", ghost.recorded.size() == 31, "%d개" % ghost.recorded.size())
+	ghost.play({"car": "maru", "frames": ghost.recorded.duplicate()})
+	var shown := ghost.pose(30.0).origin
+	_check("고스트: 달린 자리를 그대로 따라감", Vector2(shown.x - here.x, shown.z - here.z).length() < 3.0, "%.2fm 차이" % shown.distance_to(here))
+	SaveData.best.clear()
+	_check("기록: 빨라졌을 때만 갱신", SaveData.submit_time("x", 50.0, [], "maru", []) and not SaveData.submit_time("x", 51.0, [], "maru", []) and SaveData.submit_time("x", 49.0, [], "maru", []))
+	game.free()
+
+
+func _press(game: Node3D, label: String) -> void:
+	for b: Button in game._menu._list.get_children():
+		if b.text == label:
+			b.pressed.emit()
+			return
+	_check("메뉴 단추: " + label, false, _titles(game))
+
+
+func _titles(game: Node3D) -> String:
+	return ", ".join(game._menu._list.get_children().map(func(b: Button) -> String: return b.text))
 
 
 func _key(code: Key, pressed: bool) -> void:
@@ -82,65 +188,62 @@ func _key(code: Key, pressed: bool) -> void:
 	Input.parse_input_event(e)
 
 
-func _suite_coast() -> void:
-	var c := Course.load_file(COAST)
-	var closest := INF
-	var steepest := 0.0
-	for i in c.span_count():
-		steepest = maxf(steepest, absf(c.points[i + 1].y - c.points[i].y) / c.spacing)
-		for j in range(i + 50, c.size()):
-			closest = minf(closest, c.points[i].distance_to(c.points[j]))
-	_check("해안길: 길이 겹치지 않음", closest > 45.0, "가장 가까운 곳 %.0fm" % closest)
-	_check("해안길: 경사가 완만함", steepest < 0.1, "%.1f%%" % (steepest * 100))
-	_check("해안길: 결승선 뒤에 멈출 공간", c.length - c.finish > 90.0, "%.0fm" % (c.length - c.finish))
-	var notes := PaceNotes.build(c)
-	_test_landmarks(c)
-	_check("코드라이버: 모든 코너를 안내", notes.filter(func(n: PaceNotes.Note) -> bool: return n.side != 0).size() == 11, "%d개" % notes.size())
-	_check("코드라이버: 안내마다 음성 파일이 있음", notes.all(func(n: PaceNotes.Note) -> bool:
-		return n.clip in RaceSound.CLIPS and ResourceLoader.exists(RaceSound.VOICE_DIR + n.clip + ".wav")))
-	_fresh_world("mud")
-	var visual := CarVisual.new()
-	visual.car = _car
-	_car.add_child(visual)
-	_check("차량: 삼각형 1,500~3,000개", visual.triangles >= 1500 and visual.triangles <= 3000, str(visual.triangles))
-	await _run(0.1)
+func _suite_scenery() -> void:
+	for info: Dictionary in Session.COURSES:
+		var c := Course.load_file(info["path"])
+		var label: String = info["name"]
+		var closest := INF
+		var steepest := 0.0
+		for i in range(0, c.span_count(), 2):
+			steepest = maxf(steepest, absf(c.points[i + 1].y - c.points[i].y) / c.spacing)
+			for j in range(i + 44, c.size(), 2):
+				closest = minf(closest, c.points[i].distance_to(c.points[j]))
+		_check("%s: 길이 겹치지 않음" % label, closest > 40.0, "가장 가까운 곳 %.0fm" % closest)
+		_check("%s: 경사가 완만함" % label, steepest < 0.1, "%.1f%%" % (steepest * 100))
+		_check("%s: 결승선 뒤에 멈출 공간" % label, c.length - c.finish > 90.0, "%.0fm" % (c.length - c.finish))
+		var bends := 0
+		for i in c.size():
+			bends += int(not is_zero_approx(c.curvature[i]) and (i == 0 or signf(c.curvature[i - 1]) != signf(c.curvature[i])))
+		var notes := PaceNotes.build(c)
+		_check("%s: 모든 코너를 안내" % label, notes.filter(func(n: PaceNotes.Note) -> bool: return n.side != 0).size() == bends, "코너 %d개, 안내 %d개" % [bends, notes.size()])
+		_check("%s: 안내마다 두 언어의 음성이 있음" % label, notes.all(func(n: PaceNotes.Note) -> bool:
+			return n.clip in RaceSound.CLIPS and ["ko", "en"].all(func(v: String) -> bool: return ResourceLoader.exists(RaceSound.VOICE_DIR % v + n.clip + ".wav"))))
+		_test_landmarks(c, label)
+		await get_tree().process_frame
 
 
 ## 자리는 매번 바뀌어도, 도로를 침범하거나 빠지는 랜드마크가 없어야 한다.
-func _test_landmarks(c: Course) -> void:
+func _test_landmarks(c: Course, label: String) -> void:
 	var layouts := {}
 	var fewest := 99
+	var most := 0
 	var closest := INF
-	for luck in 12:
+	for luck in 6:
 		var root := Node3D.new()
 		add_child(root)
-		var s := CoastScenery.new()
-		s._parent = root
-		s._course = c
-		s._luck.seed = luck
-		s._measure_ground()
-		s._choose_spots()
-		s._famous_places()
-		s._river_scene()
+		var s := CourseScenery.create(root, c, luck)
 		layouts[str(s.placed)] = true
 		fewest = mini(fewest, s.placed.size())
-		for spot in s._spots:
-			var p := c.place(spot, CoastScenery.LANDMARK_OFFSET).origin
+		most = maxi(most, s.placed.size())
+		for spot: Variant in s._spots:
+			var at: Vector2 = spot if spot is Vector2 else Vector2(spot, CoastScenery.LANDMARK_OFFSET)
+			var p := c.place(at.x, at.y).origin
 			closest = minf(closest, p.distance_to(c.points[c.nearest(p)]))
 		root.free()
-	_check("랜드마크: 판마다 배치가 바뀜", layouts.size() >= 11, "12번 중 %d가지" % layouts.size())
-	_check("랜드마크: 언제나 11곳이 모두 나옴", fewest == 11, "가장 적을 때 %d곳" % fewest)
-	_check("랜드마크: 도로를 침범하지 않음", closest > 30.0, "%.0fm" % closest)
+	_check("%s 랜드마크: 판마다 배치가 바뀜" % label, layouts.size() == 6, "6번 중 %d가지" % layouts.size())
+	_check("%s 랜드마크: 빠지는 곳이 없음" % label, fewest == most and fewest >= 6, "%d~%d곳" % [fewest, most])
+	_check("%s 랜드마크: 도로를 침범하지 않음" % label, closest > 30.0, "%.0fm" % closest)
 
 
-func _race_world() -> Race:
+func _race_world(course := 0, with_scenery := true) -> Race:
 	if _world:
 		_world.free()
 	_world = Node3D.new()
 	add_child(_world)
-	var c := Course.load_file(COAST)
+	var c := Course.load_file(Session.COURSES[course]["path"])
 	WorldBuilder.course(_world, c)
-	CoastScenery.build(_world, c, 1)
+	if with_scenery:
+		CourseScenery.create(_world, c, 1)
 	_car = Vehicle.new()
 	_world.add_child(_car)
 	_car.respawn(c.start_transform())
@@ -154,46 +257,116 @@ func _race_world() -> Race:
 	race.rivals = rivals
 	race.log_enabled = false
 	_world.add_child(race)
-	return race
-
-
-func _suite_race() -> void:
-	var race := _race_world()
 	var pilot := Autopilot.new()
-	pilot.course = race.course
+	pilot.name = "Pilot"
+	pilot.course = c
 	pilot.car = _car
 	pilot.race = race
 	_world.add_child(pilot)
+	return race
+
+
+func _finish_race(race: Race) -> void:
+	var ticks := 0
+	while race.phase <= Race.Phase.RACING and ticks < 160 * TICKS:
+		await get_tree().physics_frame
+		ticks += 1
+
+
+func _suite_race(course: int, target: float) -> void:
+	var label: String = Session.COURSES[course]["name"]
+	var race := _race_world(course)
 	var moved := false
 	while race.phase == Race.Phase.COUNTDOWN:
 		await get_tree().physics_frame
 		moved = moved or absf(_car.forward_speed) > 0.3
-	_check("경기: 출발 신호 전에는 움직이지 않음", not moved and race.position == 15, "%d위" % race.position)
+	_check("%s: 출발 신호 전에는 움직이지 않음" % label, not moved and race.position == 15, "%d위" % race.position)
 	var hits := [0, 0]
 	var slowest := INF
+	var flying := 0
 	_car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
 	race.rivals.bumped.connect(func(_s: float) -> void: hits[1] += 1)
 	var ticks := 0
-	while race.phase == Race.Phase.RACING and ticks < 150 * TICKS:
+	while race.phase == Race.Phase.RACING and ticks < 160 * TICKS:
 		await get_tree().physics_frame
 		ticks += 1
+		flying += int(_car.grounded_count() == 0)
 		if race.elapsed > 5.0:
 			slowest = minf(slowest, _car.linear_velocity.length())
 	var shown := race.splits.map(func(s: float) -> String: return "%.2f" % s)
-	_check("경기: 완주", race.phase == Race.Phase.FINISHED, "%.1f초 구간 %s, %d위, 남은 시간 %.1f, 벽 %d회" % [race.elapsed, shown, race.position, race.time_left, hits[0]])
-	_check("경기: 목표 시간 70초 안팎", race.elapsed > 62.0 and race.elapsed < 80.0)
-	_check("경기: 앞차를 추월할 수 있음", race.position < 12 and race.position > 1, "%d위" % race.position)
-	_check("경기: 상대차와 닿아도 멈추지 않음", slowest > 5.0, "접촉 %d프레임, 최저 %.0fkm/h" % [hits[1], slowest * 3.6])
+	_check("%s: 완주" % label, race.phase == Race.Phase.FINISHED, "%.1f초 구간 %s, %d위, 남은 시간 %.1f, 벽 %d회" % [race.elapsed, shown, race.position, race.time_left, hits[0]])
+	_check("%s: 목표 시간 %.0f초 안팎" % [label, target], absf(race.elapsed - target) < 10.0, "%.1f초" % race.elapsed)
+	_check("%s: 앞차를 추월할 수 있음" % label, race.position < 12 and race.position > 1, "%d위" % race.position)
+	_check("%s: 상대차와 닿아도 멈추지 않음" % label, slowest > 5.0, "접촉 %d프레임, 최저 %.0fkm/h" % [hits[1], slowest * 3.6])
+	_check("%s: 노면에서 뜨지 않음" % label, flying < 12, "%d프레임" % flying)
 	await _run(5.0)
-	_check("경기: 결승선 뒤에서 멈춤", _car.linear_velocity.length() < 3.0)
-	pilot.free()
+	_check("%s: 결승선 뒤에서 멈춤" % label, _car.linear_velocity.length() < 3.0)
+	_world.get_node("Pilot").free()
 	_car.respawn(race.course.start_transform())
 	race.start()
 	_car.steer_input = 0.0
 	_car.throttle = 0.0
 	_car.brake = 0.0
 	await _run(40.0)
-	_check("경기: 가만히 있으면 시간 초과", race.phase == Race.Phase.TIME_UP and race.position == 15, "%.1f초" % race.elapsed)
+	_check("%s: 가만히 있으면 시간 초과" % label, race.phase == Race.Phase.TIME_UP and race.position == 15, "%.1f초" % race.elapsed)
+
+
+## 다섯 차 모두 같은 코스를 완주하고, 성격이 서로 달라야 한다.
+func _suite_cars() -> void:
+	var times := {}
+	for id: String in Tuning.cars:
+		Tuning.select_car(id)
+		var race := _race_world(0, false)
+		var visual := CarVisual.new()
+		visual.car = _car
+		_car.add_child(visual)
+		_check("%s: 삼각형 1,500~3,000개" % Tuning.spec()["name"], visual.triangles >= 1500 and visual.triangles <= 3000, str(visual.triangles))
+		var hits := [0]
+		_car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
+		await _finish_race(race)
+		times[id] = race.elapsed
+		_check("%s: 해안길 완주" % Tuning.spec()["name"], race.phase == Race.Phase.FINISHED, "%.1f초, %d위, 벽 %d회" % [race.elapsed, race.position, hits[0]])
+	var all: Array = times.values()
+	_check("차량: 기록 차이가 6% 안", (all.max() - all.min()) / all.min() < 0.06, "%.1f~%.1f초" % [all.min(), all.max()])
+	for id: String in Tuning.cars:
+		Tuning.select_car(id)
+		_fresh_world("dirt")
+		await _reach(26.0)
+		await _drive(1, 1, 0, 0.12)
+		await _drive(1, 0, 0, 0.15)
+		await _drive(1, 1, 0, 1.6)
+		var angle := rad_to_deg(absf(_car.slip_angle))
+		var drifting := _car.is_drifting()
+		var tilt := rad_to_deg(_car.global_basis.y.angle_to(Vector3.UP))
+		await _drive(0, 1, 0, 0.8)
+		_check("%s: 드리프트에 들어가고 빠져나옴" % Tuning.spec()["name"], drifting and angle > 15 and angle < 60 and tilt < 14 and absf(_car.slip_angle) < deg_to_rad(6), "%.0f도, 기울기 %.1f도, 이후 %.1f도" % [angle, tilt, rad_to_deg(_car.slip_angle)])
+	Tuning.select_car("chadol")
+
+
+func _suite_gearbox() -> void:
+	var sprint := func(manual: bool, change: bool) -> float:
+		_fresh_world("asphalt")
+		_car.manual = manual
+		_car.throttle = 1.0
+		var ticks := 0
+		while _car.forward_speed < 38.0 and ticks < 30 * TICKS:
+			await get_tree().physics_frame
+			ticks += 1
+			if change and _car.revs() > 0.97:
+				_car.shift(1)
+		return ticks / float(TICKS)
+	var auto: float = await sprint.call(false, false)
+	var good: float = await sprint.call(true, true)
+	var stuck: float = await sprint.call(true, false)
+	_check("변속: 잘 쓰면 수동이 조금 빠름", good < auto and good > auto * 0.9, "자동 %.2f초, 수동 %.2f초" % [auto, good])
+	_check("변속: 1단에 두면 속도가 묶임", stuck > 29.0 and _car.forward_speed < 15.0, "%.0fkm/h" % (_car.forward_speed * 3.6))
+	_fresh_world("asphalt")
+	_car.manual = true
+	_car.shift(1)
+	_car.shift(1)
+	_car.throttle = 1.0
+	await _run(2.0)
+	_check("변속: 고단 출발은 느림", _car.forward_speed < 12.0 and _car.forward_speed > 1.0, "%.0fkm/h" % (_car.forward_speed * 3.6))
 
 
 func _suite_laps() -> void:

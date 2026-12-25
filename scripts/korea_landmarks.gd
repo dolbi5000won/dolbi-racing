@@ -19,6 +19,11 @@ static func roadside() -> Array:
 	]
 
 
+## 산길에 놓는 것. 바닷가 것에 절과 탑을 더한다.
+static func mountain() -> Array:
+	return roadside() + [["불국사 다보탑", dabotap], ["산사 일주문", temple_gate]]
+
+
 ## 홍예문이 뚫린 석축 위에 2층 문루를 얹은 성문. 숭례문은 문이 하나, 광화문은 셋이다.
 static func palace_gate(b: MeshBatch, at: Transform3D, width: float, arches: int) -> void:
 	var depth := 9.0
@@ -325,6 +330,118 @@ static func hallasan(b: MeshBatch, foot: Vector3, radius: float, rng: RandomNumb
 				var r: float = ring[0] * radius * bumps[(c.x * (1 + c.y % 2)) % sides]
 				corner.append(foot + Vector3(cos(a) * r, float(ring[1]) * height * lerpf(1.0, bumps[c.x % sides], 0.35), sin(a) * r))
 			b.quad(corner[0], corner[1], corner[2], corner[3], Color(str(rings[j][2])).darkened(0.05 * (i % 2)))
+
+
+## 다보탑: 계단 달린 기단, 네 기둥, 팔각 난간이 겹친 화려한 석탑.
+static func dabotap(b: MeshBatch, at: Transform3D) -> void:
+	_box(b, at, Vector3(0, 0.9, 0), Vector3(8.0, 1.8, 8.0), GRANITE)
+	for i in 4:
+		var turn := at * Transform3D(Basis(Vector3.UP, i * PI / 2.0), Vector3.ZERO)
+		for k in 5:
+			_box(b, turn, Vector3(0, 0.18 + k * 0.36, 6.0 - k * 0.45), Vector3(2.6, 0.36, 0.5), GRANITE.lightened(0.08))
+		_box(b, turn, Vector3(2.4, 3.3, 2.4), Vector3(0.9, 3.0, 0.9), GRANITE.lightened(0.05))
+	_box(b, at, Vector3(0, 3.3, 0), Vector3(1.4, 3.0, 1.4), GRANITE.darkened(0.12))
+	_box(b, at, Vector3(0, 5.0, 0), Vector3(7.6, 0.5, 7.6), GRANITE.lightened(0.1))
+	_box(b, at, Vector3(0, 5.5, 0), Vector3(5.4, 0.5, 5.4), GRANITE)
+	var y := 5.7
+	for ring: Array in [[2.4, 1.1, 1.0], [2.9, 0.3, 1.0], [1.7, 1.4, 1.0], [2.7, 0.35, 1.15], [1.3, 1.2, 1.0], [2.9, 0.7, 0.35]]:
+		b.cone(at * Vector3(0, y, 0), ring[0], ring[1], 8, GRANITE.lightened(0.06), ring[2])
+		y += ring[1]
+	for k in 4:
+		b.cone(at * Vector3(0, y + k * 0.6, 0), 0.7 - k * 0.12, 0.4, 8, GRANITE.darkened(0.06 * k), 0.8)
+	b.cone(at * Vector3(0, y, 0), 0.14, 3.4, 6, DARK, 0.3)
+
+
+## 일주문: 기둥 두 줄이 커다란 기와지붕을 받치는 절의 첫 문.
+static func temple_gate(b: MeshBatch, at: Transform3D) -> void:
+	for x: float in [-4.2, 4.2]:
+		b.cone(at * Vector3(x, 0, 0), 1.1, 1.2, 10, GRANITE, 0.85)
+		b.cone(at * Vector3(x, 1.2, 0), 0.62, 5.2, 10, RED, 1.0)
+	_box(b, at, Vector3(0, 5.9, 0), Vector3(10.6, 0.8, 0.9), GREEN)
+	_box(b, at, Vector3(0, 6.7, 0), Vector3(11.4, 0.7, 1.8), RED.lightened(0.08))
+	for i in 9:
+		_box(b, at, Vector3(-5.0 + i * 1.25, 7.3, 0), Vector3(0.6, 0.7, 2.8), KoreaProps.OBANG[i % 5])
+	_box(b, at, Vector3(0, 6.0, 0.62), Vector3(3.2, 1.2, 0.15), DARK)
+	_box(b, at, Vector3(0, 6.0, 0.72), Vector3(2.5, 0.4, 0.06), Color("e9e4d2"))
+	_hip_roof(b, at.translated_local(Vector3(0, 7.7, 0)), 8.0, 3.8, 3.0, 0.7, true)
+
+
+## 대웅전: 돌 기단 위의 단청 법당.
+static func temple_hall(b: MeshBatch, at: Transform3D) -> void:
+	_box(b, at, Vector3(0, 0.7, 0), Vector3(21.0, 1.4, 13.0), GRANITE)
+	for k in 4:
+		_box(b, at, Vector3(0, 0.18 + k * 0.35, 8.0 - k * 0.5), Vector3(5.0, 0.36, 0.6), GRANITE.lightened(0.08))
+	_storey(b, at.translated_local(Vector3(0, 1.4, 0)), 8.4, 4.4, 4.2, 5)
+	for i in 5:
+		_box(b, at, Vector3(-6.7 + i * 3.36, 3.1, 4.42), Vector3(2.5, 2.8, 0.1), Color("d9b76a"))
+		_box(b, at, Vector3(-6.7 + i * 3.36, 3.1, 4.5), Vector3(0.12, 2.8, 0.08), GREEN)
+	_hip_roof(b, at.translated_local(Vector3(0, 5.7, 0)), 11.6, 7.4, 4.4, 0.6, true)
+
+
+static func stone_lantern(b: MeshBatch, at: Transform3D) -> void:
+	b.cone(at.origin, 1.1, 0.5, 8, GRANITE, 0.8)
+	b.cone(at.origin + Vector3.UP * 0.5, 0.35, 1.7, 8, GRANITE, 0.9)
+	b.cone(at.origin + Vector3.UP * 2.2, 0.55, 0.4, 8, GRANITE, 1.6)
+	b.cone(at.origin + Vector3.UP * 2.6, 0.6, 0.9, 8, Color("e8c66a"), 1.0)
+	b.cone(at.origin + Vector3.UP * 3.5, 1.2, 0.7, 8, GRANITE.darkened(0.1), 0.2)
+
+
+## 탄광의 권양탑: 바퀴 두 개를 이고 비스듬히 버틴 철탑.
+static func mine_headframe(b: MeshBatch, at: Transform3D) -> void:
+	var steel := Color("a8452f")
+	for x: float in [-3.4, 3.4]:
+		for z: float in [-3.0, 3.0]:
+			_box(b, at, Vector3(x, 13.0, z), Vector3(0.7, 26.0, 0.7), steel)
+		b.quad(at * Vector3(x - 0.4, 25, -2), at * Vector3(x + 0.4, 25, -2), at * Vector3(x + 0.4, 0, -19), at * Vector3(x - 0.4, 0, -19), steel.darkened(0.12))
+	for i in 5:
+		var y := 4.0 + i * 5.0
+		for z: float in [-3.0, 3.0]:
+			_box(b, at, Vector3(0, y, z), Vector3(7.4, 0.45, 0.45), steel.lightened(0.08))
+			for flip: float in [-1.0, 1.0]:
+				b.quad(at * Vector3(-3.4 * flip, y, z), at * Vector3(-3.4 * flip, y + 0.5, z), at * Vector3(3.4 * flip, y + 5.0, z), at * Vector3(3.4 * flip, y + 4.5, z), steel.darkened(0.08))
+		for x: float in [-3.4, 3.4]:
+			_box(b, at, Vector3(x, y, 0), Vector3(0.45, 0.45, 6.4), steel.lightened(0.08))
+	_box(b, at, Vector3(0, 26.2, 0), Vector3(9.0, 0.6, 8.0), DARK)
+	for x: float in [-1.8, 1.8]:
+		for i in 16:
+			var a := TAU * i / 16.0
+			var c := TAU * (i + 1) / 16.0
+			var p := Vector3(x, 29.6 + sin(a) * 3.0, cos(a) * 3.0)
+			var q := Vector3(x, 29.6 + sin(c) * 3.0, cos(c) * 3.0)
+			var hub := Vector3(x, 29.6, 0)
+			b.quad(at * (p - Vector3(0.3, 0, 0)), at * (q - Vector3(0.3, 0, 0)), at * (q + Vector3(0.3, 0, 0)), at * (p + Vector3(0.3, 0, 0)), DARK)
+			b.quad(at * p, at * q, at * hub.lerp(q, 0.84), at * hub.lerp(p, 0.84), Color("d7b23c"))
+			if i % 4 == 0:
+				b.quad(at * hub, at * (hub + Vector3(0, 0.25, 0.25)), at * p, at * q, Color("d7b23c"))
+	_box(b, at, Vector3(0, 2.6, 0), Vector3(10.0, 5.2, 9.0), Color("8e8f88"))
+	_box(b, at, Vector3(0, 1.9, 4.55), Vector3(4.0, 3.8, 0.1), DARK)
+
+
+## 선탄장: 함석 건물과 비스듬한 컨베이어 통로.
+static func coal_plant(b: MeshBatch, at: Transform3D) -> void:
+	var tin := Color("6f8793")
+	for part: Array in [[0.0, 14.0, 12.0], [11.0, 9.0, 10.0]]:
+		_box(b, at, Vector3(part[0], part[1] / 2.0, 0), Vector3(part[2], part[1], 11.0), tin)
+		for i in 5:
+			_box(b, at, Vector3(part[0] - part[2] / 2.0 + (i + 0.5) * part[2] / 5.0, part[1] / 2.0, 5.53), Vector3(0.25, part[1], 0.1), tin.darkened(0.15))
+		b.quad(at * Vector3(part[0] - part[2] / 2.0 - 0.5, part[1], 6), at * Vector3(part[0] + part[2] / 2.0 + 0.5, part[1], 6), at * Vector3(part[0] + part[2] / 2.0 + 0.5, part[1] + 2.4, -6), at * Vector3(part[0] - part[2] / 2.0 - 0.5, part[1] + 2.4, -6), Color("8a4636"))
+	for i in 3:
+		_box(b, at, Vector3(-3.6 + i * 3.6, 9.5, 5.55), Vector3(1.8, 1.4, 0.1), Color("26343f"))
+	b.quad(at * Vector3(-6, 12.5, -1.4), at * Vector3(-6, 12.5, 1.4), at * Vector3(-24, 4.0, 1.4), at * Vector3(-24, 4.0, -1.4), Color("59636a"))
+	for z: float in [-1.4, 1.4]:
+		b.quad(at * Vector3(-6, 12.5, z), at * Vector3(-6, 9.8, z), at * Vector3(-24, 1.4, z), at * Vector3(-24, 4.0, z), tin.lightened(0.1))
+	for x: float in [-11.0, -17.0]:
+		_box(b, at, Vector3(x, 3.6, 0), Vector3(0.5, 7.2, 0.5), DARK)
+	b.cone(at * Vector3(5.0, 14.0, -3.0), 0.9, 12.0, 8, Color("b9b4a8"), 0.8)
+
+
+## 화강암 봉우리가 병풍처럼 늘어선 바위산.
+static func rock_ridge(b: MeshBatch, foot: Vector3, rng: RandomNumberGenerator) -> void:
+	var stone := Color("b9b3a8")
+	for i in 22:
+		var x := (i - 10.5) * 24.0
+		var tall := 95.0 + 55.0 * cos((i - 10.5) * 0.14) + rng.randf_range(-24, 24)
+		b.cone(foot + Vector3(x, -40, rng.randf_range(-20, 20)), rng.randf_range(24, 34), tall + 40.0, 6, stone.darkened(rng.randf_range(0.0, 0.16)), rng.randf_range(0.12, 0.34))
 
 
 static func _box(b: MeshBatch, at: Transform3D, center: Vector3, size: Vector3, color: Color) -> void:

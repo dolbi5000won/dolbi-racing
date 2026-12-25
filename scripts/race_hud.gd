@@ -7,6 +7,8 @@ const RED := Color("ff5340")
 const LEVEL_COLORS := [Color.WHITE, Color("7be08a"), Color("ffd83d"), Color("ff9a3d"), Color("ff5340")]
 const CALL_SECONDS := 2.2
 
+static var _font: FontVariation
+
 var race: Race
 var car: Vehicle
 var sound: RaceSound
@@ -16,31 +18,35 @@ var _time_title: Label
 var _position: Label
 var _speed: Label
 var _message: Label
-var _result: Label
+var _gear: Label
+var _ended := false
 var _arrow: Control
 var _notes: Array[PaceNotes.Note] = []
 var _next := 0
 var _note: PaceNotes.Note
 var _message_time := 0.0
-var _font := FontVariation.new()
+
+
+## 메뉴와 함께 쓰는 굵고 기울어진 글꼴.
+static func font() -> Font:
+	if _font == null:
+		_font = FontVariation.new()
+		_font.base_font = ThemeDB.fallback_font
+		_font.variation_embolden = 0.9
+		_font.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.2, 1), Vector2.ZERO)
+	return _font
 
 
 func _ready() -> void:
-	_font.base_font = ThemeDB.fallback_font
-	_font.variation_embolden = 0.9
-	_font.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.2, 1), Vector2.ZERO)
 	_time_title = _label(Control.PRESET_CENTER_TOP, 20, 14)
-	_time_title.text = "남은 시간"
+	_time_title.text = "남은 시간" if race.timed else "기록"
 	_time = _label(Control.PRESET_CENTER_TOP, 68, 32)
 	_position = _label(Control.PRESET_TOP_LEFT, 58, 18)
 	_speed = _label(Control.PRESET_BOTTOM_RIGHT, 58, 18)
 	_message = _label(Control.PRESET_CENTER, 64, 0)
-	_result = _label(Control.PRESET_CENTER, 34, 0)
-	var card := StyleBoxFlat.new()
-	card.bg_color = Color(0.05, 0.12, 0.18, 0.82)
-	card.set_corner_radius_all(6)
-	card.set_content_margin_all(28)
-	_result.add_theme_stylebox_override("normal", card)
+	_gear = _label(Control.PRESET_BOTTOM_RIGHT, 40, 92)
+	_gear.visible = car.manual
+	_position.visible = race.rivals.count > 0
 	_arrow = Control.new()
 	_arrow.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_arrow.position = Vector2(0, 205)
@@ -48,7 +54,7 @@ func _ready() -> void:
 	add_child(_arrow)
 	_notes = PaceNotes.build(race.course)
 	race.counted.connect(_on_counted)
-	race.checkpoint_passed.connect(func(_i: int, bonus: float) -> void: _say("+%.1f초" % bonus, YELLOW, 1.6))
+	race.checkpoint_passed.connect(_on_checkpoint)
 	race.ended.connect(_on_ended)
 	restart()
 
@@ -56,18 +62,20 @@ func _ready() -> void:
 func restart() -> void:
 	_next = 0
 	_note = null
-	_result.hide()
+	_ended = false
 	_message.text = ""
 
 
 func _process(dt: float) -> void:
-	_time.text = "%d" % ceili(race.time_left)
-	_time.visible = not _result.visible
+	_time.text = "%d" % ceili(race.time_left) if race.timed else Session.clock(race.elapsed)
+	_time.visible = not _ended
 	_time_title.visible = _time.visible
-	var low := race.time_left < 6.0 and race.phase == Race.Phase.RACING
+	var low := race.timed and race.time_left < 6.0 and race.phase == Race.Phase.RACING
 	_time.modulate = RED if low and fmod(race.time_left, 0.5) > 0.25 else (YELLOW if not low else Color.WHITE)
 	_position.text = "%d위 / %d" % [race.position, Rivals.COUNT + 1]
 	_speed.text = "%d km/h" % roundi(car.linear_velocity.length() * 3.6)
+	_gear.text = "%d단" % (car.gear + 1)
+	_gear.modulate = RED if car.revs() > 0.97 else Color.WHITE
 	_message_time -= dt
 	if _message_time <= 0.0:
 		_message.text = ""
@@ -83,7 +91,7 @@ func _update_note() -> void:
 		if n.end < here or n.start > race.course.finish:
 			continue
 		if race.can_drive():
-			sound.say(n.clip)
+			sound.say(n.clip, n.side != 0)
 		if n.side != 0:
 			_note = n
 			_arrow.queue_redraw()
@@ -120,22 +128,25 @@ func _on_counted(number: int) -> void:
 	_say("출발!" if number == 0 else str(number), YELLOW if number == 0 else Color.WHITE, 0.9)
 
 
+## 경기에서는 더해진 시간을, 혼자 달릴 때는 최고 기록과의 차이를 보여 준다.
+func _on_checkpoint(index: int, bonus: float) -> void:
+	if race.timed:
+		_say("+%.1f초" % bonus, YELLOW, 1.6)
+		return
+	var best: Dictionary = SaveData.best.get(race.course.id, {})
+	if best.is_empty():
+		_say(Session.clock(race.elapsed), YELLOW, 1.6)
+		return
+	var target := 0.0
+	for i in index + 1:
+		target += float(best["splits"][i])
+	var gap := race.elapsed - target
+	_say("%+.2f초" % gap, LEVEL_COLORS[1] if gap < 0.0 else RED, 1.6)
+
+
 func _on_ended(finished: bool) -> void:
-	var lines: Array[String] = []
-	if finished:
-		lines.append("완주  %d위" % race.position)
-	else:
-		lines.append("시간 초과  %d위" % race.position)
-	for i in race.splits.size():
-		lines.append("구간 %d   %.2f초" % [i + 1, race.splits[i]])
-	if finished:
-		lines.append("합계   %.2f초" % race.elapsed)
-	lines.append("")
-	lines.append("R / Y 재도전")
-	_message.text = ""
-	_result.text = "\n".join(lines)
-	_result.show()
-	_result.modulate = YELLOW if finished else Color.WHITE
+	_ended = true
+	_say("완주!" if finished else "시간 초과", YELLOW if finished else RED, 1.4)
 
 
 func _say(text: String, color: Color, seconds: float) -> void:
@@ -146,7 +157,7 @@ func _say(text: String, color: Color, seconds: float) -> void:
 
 func _label(preset: Control.LayoutPreset, size: int, top: int) -> Label:
 	var l := Label.new()
-	l.add_theme_font_override("font", _font)
+	l.add_theme_font_override("font", font())
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_constant_override("outline_size", maxi(size / 5, 7))
 	l.add_theme_color_override("font_outline_color", Color("14202b"))

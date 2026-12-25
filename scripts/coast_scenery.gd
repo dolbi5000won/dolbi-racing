@@ -1,5 +1,5 @@
 class_name CoastScenery
-extends RefCounted
+extends CourseScenery
 ## 염전 해안길의 풍경. 서남해안처럼 왼쪽은 섬이 많은 바다, 오른쪽은 염전과 마을이다.
 ## 모두 중심선에서 자동으로 만든다. 랜드마크의 자리만 판을 열 때마다 무작위로 바뀐다.
 
@@ -8,14 +8,8 @@ const MARGIN := 330.0
 const REACH := 56.0
 const LAND_Y := -0.6
 const SEA_Y := -1.5
-const CHUNK := 200.0
 
 const SAND := Color("cdb680")
-const GRASS := Color("779444")
-const EARTH := Color("b98f58")
-const CONCRETE := Color("dcd9cf")
-const RED := Color("d9402f")
-const WHITE := Color("dfe2e0")
 const TIMBER := Color("5b4636")
 
 ## 마을이 들어서는 구간 [시작, 끝]. 이 구간에는 나무와 소금밭 대신 집이 선다.
@@ -28,71 +22,36 @@ const RIVER_SPOTS := [[520.0, 800.0], [1345.0, 1550.0]]
 const TOWER_SPOTS: Array[float] = [330.0, 650.0, 900.0, 1240.0, 1420.0, 1800.0, 1980.0]
 const SHIP_SPOTS: Array[float] = [180.0, 640.0, 1120.0, 1700.0, 1960.0]
 
-## 놓인 랜드마크의 [이름, 코스 거리]. 시험과 화면 확인에 쓴다.
-var placed: Array = []
-
-var _luck := RandomNumberGenerator.new()
 var _spots: Array[float] = []
 var _river: Array = []
-var _course: Course
-var _parent: Node3D
-var _rng := RandomNumberGenerator.new()
-var _solid := {}
-var _flat := {}
 
-var _origin := Vector2.ZERO
-var _columns := 0
-var _rows := 0
 var _distance := PackedFloat32Array()
 var _road_y := PackedFloat32Array()
 var _side := PackedByteArray()  # 0 모름, 1 바다 쪽, 2 육지 쪽
 
 
-static func build(parent: Node3D, course: Course, luck_seed: int) -> CoastScenery:
-	var s := CoastScenery.new()
-	s._parent = parent
-	s._course = course
-	s._rng.seed = 20270215
-	s._luck.seed = luck_seed
-	s._measure_ground()
-	s._choose_spots()
-	s._shoulders()
-	s._terrain()
-	s._sea()
-	s._ponds()
-	s._villages()
-	s._landmarks()
-	s._famous_places()
-	s._river_scene()
-	s._barriers()
-	s._roadside()
-	s._gates()
-	s._horizon()
-	for batch: MeshBatch in s._solid.values():
-		batch.commit(parent, MeshBatch.paint())
-	for batch: MeshBatch in s._flat.values():
-		batch.commit(parent, SurfaceArt.billboards())
-	return s
-
-
-func _batch(store: Dictionary, distance: float) -> MeshBatch:
-	var key := int(distance / CHUNK)
-	if not store.has(key):
-		store[key] = MeshBatch.new()
-	return store[key]
+func _build() -> void:
+	_measure_ground()
+	_choose_spots()
+	_shoulders()
+	_terrain()
+	_sea()
+	_ponds()
+	for v: Array in VILLAGES:
+		_village(v[0], v[1])
+	_landmarks()
+	_famous_places()
+	_river_scene()
+	_barriers()
+	_spectators()
+	_roadside()
+	_gates()
+	_horizon()
 
 
 ## 격자마다 가장 가까운 도로까지의 거리, 높이, 바다 쪽인지 육지 쪽인지를 구한다.
 func _measure_ground() -> void:
-	var low := Vector2(INF, INF)
-	var high := -low
-	for p in _course.points:
-		low = low.min(Vector2(p.x, p.z))
-		high = high.max(Vector2(p.x, p.z))
-	_origin = low - Vector2(MARGIN, MARGIN)
-	var size := high - low + Vector2(MARGIN, MARGIN) * 2.0
-	_columns = ceili(size.x / CELL) + 1
-	_rows = ceili(size.y / CELL) + 1
+	_lay_grid(CELL, MARGIN)
 	_distance.resize(_columns * _rows)
 	_distance.fill(INF)
 	_road_y.resize(_columns * _rows)
@@ -148,38 +107,6 @@ func _height(k: int) -> float:
 	return lerpf(_road_y[k] - 0.5, base, smoothstep(14.0, 30.0, d))
 
 
-func _cell(p: Vector3) -> int:
-	var x := clampi(roundi((p.x - _origin.x) / CELL), 0, _columns - 1)
-	var z := clampi(roundi((p.z - _origin.y) / CELL), 0, _rows - 1)
-	return z * _columns + x
-
-
-func _shoulders() -> void:
-	var c := _course
-	var outer := c.wall_offset + 3.5
-	var faces := PackedVector3Array()
-	for i in c.span_count():
-		var b := _batch(_solid, i * c.spacing)
-		var salty := c.surfaces[i] == "salt"
-		for side: float in [-1.0, 1.0]:
-			var drop := Vector3.DOWN * 0.06
-			var a0 := c.edge(i, side * c.half_width) - Vector3.UP * 0.01
-			var a1 := c.edge(i + 1, side * c.half_width) - Vector3.UP * 0.01
-			var m0 := c.edge(i, side * c.wall_offset) + drop
-			var m1 := c.edge(i + 1, side * c.wall_offset) + drop
-			var o0 := c.edge(i, side * outer) + drop * 2.0
-			var o1 := c.edge(i + 1, side * outer) + drop * 2.0
-			var tint := Color("d8cfb4") if salty else (EARTH if (i / 2) % 2 else EARTH.lightened(0.05))
-			b.quad(a0, a1, m1, m0, tint)
-			b.quad(m0, m1, o1, o0, GRASS if not salty else SAND)
-			b.quad(o0, o1, o1 + Vector3.DOWN * 2.0, o0 + Vector3.DOWN * 2.0, EARTH.darkened(0.15))
-			faces.append_array([a0, a1, m1, a0, m1, m0, m0, m1, o1, m0, o1, o0])
-	var shape := ConcavePolygonShape3D.new()
-	shape.backface_collision = true
-	shape.set_faces(faces)
-	WorldBuilder._body(_parent, "mud", shape)
-
-
 func _terrain() -> void:
 	var b := MeshBatch.new()
 	for z in _rows - 1:
@@ -193,7 +120,7 @@ func _terrain() -> void:
 				p.append(Vector3(_origin.x + (x + (1 if n in [1, 2] else 0)) * CELL, h, _origin.y + (z + (1 if n >= 2 else 0)) * CELL))
 			if top < -3.0:
 				continue
-			var color := GRASS if _side[ks[0]] == 2 else SAND
+			var color := _grass if _side[ks[0]] == 2 else SAND
 			if _side[ks[0]] == 2 and _distance[ks[0]] > 40.0:
 				color = Color("a58a5e")
 			color = color.darkened(_rng.randf_range(0.0, 0.06))
@@ -272,47 +199,8 @@ func _shed(b: MeshBatch, at: Transform3D, size: Vector3) -> void:
 	b.box(at.translated_local(Vector3(0, 1.3, l - 0.55)), Vector3(2.4, 2.6, 0.12), Color("35291f"))
 
 
-## 눈에 보이는 가드레일. 충돌은 WorldBuilder의 벽이 맡는다.
-func _barriers() -> void:
-	var c := _course
-	for i in c.span_count():
-		var b := _batch(_solid, i * c.spacing)
-		var k := c.curvature[i]
-		for side: float in [-1.0, 1.0]:
-			var outside := k * side < -1.0 / 105.0
-			var color := CONCRETE if (i / 4) % 2 else CONCRETE.darkened(0.06)
-			var height := 0.55
-			if outside:
-				color = RED if (i / 2) % 2 else WHITE
-				height = 0.85
-			var near0 := c.edge(i, side * c.wall_offset)
-			var near1 := c.edge(i + 1, side * c.wall_offset)
-			var far0 := c.edge(i, side * (c.wall_offset + 0.4))
-			var far1 := c.edge(i + 1, side * (c.wall_offset + 0.4))
-			var up := Vector3.UP * height
-			var foot := Vector3.DOWN * 0.2
-			b.quad(near0 + foot, near1 + foot, near1 + up, near0 + up, color)
-			b.quad(near0 + up, near1 + up, far1 + up, far0 + up, color.lightened(0.15))
-			b.quad(far0 + up, far1 + up, far1 + foot, far0 + foot, color.darkened(0.2))
-
-
 func _roadside() -> void:
 	var c := _course
-	for note in PaceNotes.build(c):
-		if note.side == 0 or note.sharpness < 2:
-			continue
-		# 코너 바깥에 화살 표지판과 관중
-		var outer := -float(note.side)
-		var count := clampi(int((note.end - note.start) / 14.0), 3, 7)
-		for n in count:
-			var at := c.place(note.start + 10.0 + n * 14.0, outer * (c.wall_offset + 1.0))
-			_chevron(_batch(_solid, note.start), at, note.side)
-		_crowd(note.start + 20.0, outer, 16)
-	_crowd(c.start_distance + 12.0, 1.0, 26)
-	_crowd(c.start_distance + 12.0, -1.0, 26)
-	_crowd(c.finish - 30.0, 1.0, 34)
-	_crowd(c.finish - 30.0, -1.0, 34)
-
 	var s := 6.0
 	while s < c.length - 10.0:
 		var i := c.index_at(s)
@@ -348,54 +236,6 @@ func _roadside() -> void:
 			_shed(_batch(_solid, at[0]), Transform3D(Basis(Vector3.UP, c.headings[c.index_at(at[0])]), Vector3(xf.origin.x, LAND_Y, xf.origin.z)), Vector3(8, 3.6, 18))
 
 
-func _far_from_road(p: Vector3, limit: float) -> bool:
-	var i := _course.nearest(p)
-	return Vector2(p.x - _course.points[i].x, p.z - _course.points[i].z).length() > limit
-
-
-func _crowd(distance: float, side: float, count: int) -> void:
-	var b := _batch(_flat, distance)
-	for n in count:
-		var s := distance + _rng.randf_range(0.0, 28.0)
-		var xf := _course.place(s, side * _rng.randf_range(10.0, 12.2))
-		if _far_from_road(xf.origin, 9.8):
-			b.sprite(xf.origin + Vector3.DOWN * 0.08, xf.basis.x, Vector2(1.15, 1.85), SurfaceArt.spectator(_rng.randi()), _rng.randf() < 0.5)
-
-
-func _chevron(b: MeshBatch, at: Transform3D, turn: int) -> void:
-	b.box(at.translated_local(Vector3(0, 1.45, 0)), Vector3(1.7, 1.3, 0.08), RED)
-	b.box(at.translated_local(Vector3(0, 0.4, 0)), Vector3(0.12, 1.0, 0.08), CONCRETE)
-	var z := 0.05
-	var d := -float(turn)
-	for y: float in [1.0, -1.0]:
-		b.quad(at * Vector3(d * 0.45, 1.45, z), at * Vector3(d * 0.05, 1.45, z), at * Vector3(-d * 0.45, 1.45 + y * 0.5, z), at * Vector3(-d * 0.05, 1.45 + y * 0.5, z), WHITE)
-
-
-func _gates() -> void:
-	var c := _course
-	_gate(c.start_distance + 16.0, "염전 해안길", Color("1f8f8a"))
-	for s in c.checkpoints:
-		_gate(s, "체크포인트", Color("e9a820"))
-	_gate(c.finish, "결승", RED)
-
-
-func _gate(distance: float, text: String, color: Color) -> void:
-	var b := _batch(_solid, distance)
-	var xf := _course.place(distance, 0.0)
-	var w := _course.wall_offset
-	for x: float in [-1.0, 1.0]:
-		b.box(xf.translated_local(Vector3(x * (w + 0.5), 3.0, 0)), Vector3(0.8, 6.4, 0.8), WHITE)
-	b.box(xf.translated_local(Vector3(0, 5.9, 0)), Vector3(w * 2.0 + 1.8, 1.6, 0.5), color)
-	b.box(xf.translated_local(Vector3(0, 0.0, 0)), Vector3(_course.half_width * 2.0, 0.03, 0.8), WHITE)
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 160
-	label.pixel_size = 0.0075
-	label.outline_size = 0
-	label.transform = xf.translated_local(Vector3(0, 5.9, 0.3))
-	_parent.add_child(label)
-
-
 ## 바다 위의 섬, 육지 쪽 산줄기, 구름.
 func _horizon() -> void:
 	var b := MeshBatch.new()
@@ -420,18 +260,7 @@ func _horizon() -> void:
 		var r := _rng.randf_range(150, 230)
 		KoreaProps.round_hill(b, Vector3(middle.x - half.x + i * half.x * 0.45, -4, middle.y - half.y - _rng.randf_range(260, 520)), Vector2(r * 1.3, r), r * 0.36, Color("5f8a78"), _rng)
 	b.commit(_parent, MeshBatch.paint())
-	var sky := MeshBatch.new()
-	for i in 22:
-		var angle := TAU * i / 22.0 + _rng.randf_range(-0.1, 0.1)
-		var center := Vector3(middle.x + cos(angle) * 1500.0, _rng.randf_range(190, 420), middle.y + sin(angle) * 1500.0)
-		for n in 4:
-			var r := _rng.randf_range(50, 100)
-			var at := center + Vector3(-sin(angle), 0, cos(angle)) * (n - 1.5) * 75.0
-			sky.cone(at, r, r * 0.42, 9, Color("ffffff"), 0.45)
-			sky.cone(at, r, -r * 0.12, 9, Color("d5e6f2"), 0.7)
-	var white := MeshBatch.paint(true)
-	white.disable_fog = true
-	sky.commit(_parent, white)
+	_clouds()
 
 
 func _in_village(distance: float) -> bool:
@@ -446,41 +275,6 @@ func _near_village(p: Vector3) -> bool:
 				return true
 			s += 20.0
 	return false
-
-
-## 도로 옆 땅 위의 자리. 앞면(+Z)이 도로를 본다.
-func _beside(distance: float, offset: float, turn := 0.0) -> Transform3D:
-	var xf := _course.place(distance, offset)
-	var out := Course.direction(_course.headings[_course.index_at(distance)] - signf(offset) * -PI / 2.0)
-	var facing := atan2(-out.x, -out.z)
-	var y := _height(_cell(xf.origin)) - 0.05
-	return Transform3D(Basis(Vector3.UP, facing + turn), Vector3(xf.origin.x, y, xf.origin.z))
-
-
-## 기와집과 어촌 집이 섞인 마을. 돌담, 장독대, 어귀의 장승과 솟대가 따라온다.
-func _villages() -> void:
-	var roofs := [Color("c9573a"), Color("3a78a8"), Color("4f9a86"), Color("b5493a")]
-	for v: Array in VILLAGES:
-		var s: float = v[0]
-		var n := 0
-		while s < v[1]:
-			var b := _batch(_solid, s)
-			for row in 2:
-				var at := _beside(s + row * 8.0, -29.0 - row * 17.0, _rng.randf_range(-0.12, 0.12))
-				if not _far_from_road(at.origin, 23.0):
-					continue
-				if (n + row) % 2 == 0:
-					KoreaProps.hanok(b, at, Vector3(_rng.randf_range(9.0, 11.5), 2.7, 5.4))
-				else:
-					KoreaProps.village_house(b, at, Vector3(8.0, 2.8, 5.6), roofs[_rng.randi() % roofs.size()])
-			var front := _beside(s, -21.0)
-			if _far_from_road(front.origin, 17.0):
-				KoreaProps.stone_wall(b, front, 11.0)
-				if n % 2 == 0:
-					KoreaProps.jars(b, _beside(s + 7.5, -24.5))
-			s += 17.0
-			n += 1
-		KoreaProps.village_guardians(_batch(_solid, v[0]), _beside(float(v[0]) - 14.0, -15.5, -0.6))
 
 
 func _landmarks() -> void:
@@ -516,49 +310,6 @@ func _landmarks() -> void:
 	_cloth(90.0, "달려라! 힘내라!", Color("2a62b8"))
 	_cloth(1230.0, "솔섬마을 랠리 환영", Color("c9352b"))
 	_cloth(1990.0, "끝까지 밟아라!", Color("2f8f56"))
-
-
-## 국내 도로처럼 초록 바탕에 흰 글씨인 길 안내판. 지명은 모두 지어낸 것이다.
-func _road_sign(distance: float, text: String, color := Color("14734e")) -> void:
-	var b := _batch(_solid, distance)
-	var at := _course.place(distance, -_course.wall_offset - 3.2)
-	b.box(at.translated_local(Vector3(0, 2.2, 0)), Vector3(0.18, 4.6, 0.18), CONCRETE)
-	b.box(at.translated_local(Vector3(0, 4.4, 0.05)), Vector3(5.2, 2.3, 0.1), Color("e2e2dc"))
-	b.box(at.translated_local(Vector3(0, 4.4, 0.08)), Vector3(5.0, 2.1, 0.1), color)
-	_text(at.translated_local(Vector3(0, 4.4, 0.16)), text, 0.0058)
-
-
-func _cloth(distance: float, text: String, color: Color) -> void:
-	var b := _batch(_solid, distance)
-	var at := _course.place(distance, -_course.wall_offset - 1.6)
-	at.basis = at.basis * Basis(Vector3.UP, -0.35)
-	for x: float in [-3.4, 3.4]:
-		b.box(at.translated_local(Vector3(x, 1.6, 0)), Vector3(0.1, 3.4, 0.1), CONCRETE)
-	b.box(at.translated_local(Vector3(0, 2.6, 0)), Vector3(6.8, 1.1, 0.04), Color("e8e6dc"))
-	b.box(at.translated_local(Vector3(0, 2.12, 0.02)), Vector3(6.8, 0.14, 0.04), color)
-	_text(at.translated_local(Vector3(0, 2.66, 0.06)), text, 0.0058, color)
-
-
-func _text(at: Transform3D, text: String, pixel: float, color := Color.WHITE) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 128
-	label.pixel_size = pixel
-	label.outline_size = 0
-	label.modulate = color
-	label.visibility_range_end = 260.0
-	label.transform = at
-	_parent.add_child(label)
-
-
-func _shuffled(list: Array) -> Array:
-	var result := list.duplicate()
-	for i in range(result.size() - 1, 0, -1):
-		var j := _luck.randi_range(0, i)
-		var swap: Variant = result[i]
-		result[i] = result[j]
-		result[j] = swap
-	return result
 
 
 ## 풍경을 만들기 전에 자리를 먼저 뽑아, 나무와 소금밭이 랜드마크를 가리지 않게 한다.
@@ -640,7 +391,7 @@ func _river_scene() -> void:
 		var j := mini(i + 4, last)
 		var rows := [-36.0, -40.0, -165.0, -172.0]
 		for k in 3:
-			var tone: Color = [GRASS.darkened(0.12), Color("3f86a8"), CONCRETE.darkened(0.1)][k]
+			var tone: Color = [_grass.darkened(0.12), Color("3f86a8"), CONCRETE.darkened(0.1)][k]
 			var quad: Array[Vector3] = []
 			for corner: Vector2 in [Vector2(i, rows[k]), Vector2(j, rows[k]), Vector2(j, rows[k + 1]), Vector2(i, rows[k + 1])]:
 				var p := c.edge(int(corner.x), corner.y)
@@ -671,8 +422,3 @@ func _river_scene() -> void:
 	water.commit(_parent, MeshBatch.paint(true))
 	_tourist_sign(_river[0] - 25.0, "한강 · 63빌딩")
 	placed.append(["한강 · 63빌딩", _river[0]])
-
-
-## 국내 관광지 안내판처럼 갈색 바탕에 흰 글씨.
-func _tourist_sign(distance: float, title: String) -> void:
-	_road_sign(maxf(distance, 70.0), title, Color("7a4a25"))

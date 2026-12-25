@@ -10,6 +10,8 @@
 		"steer_high_deg": 9.0,
 		"steer_response": 5.0,
 		"grip_scale": 1.7,
+		"loose_grip": 1.0,
+		"traction": 1.0,
 		"force_coupling": 0.5,
 		"spring": 26000.0,
 		"damper": 3800.0,
@@ -35,5 +37,36 @@
 		"gravel": {"grip": 0.65, "top_speed": 0.94, "slip_limit_deg": 13.0, "rumble": 0.70, "color": "8f8a7d"},
 		"salt": {"grip": 0.60, "top_speed": 1.00, "slip_limit_deg": 10.0, "rumble": 0.10, "color": "b7c4ca"},
 		"mud": {"grip": 0.50, "top_speed": 0.85, "slip_limit_deg": 12.0, "rumble": 0.45, "color": "5d4630"}
+	},
+	"cars": {
+		"chadol": {
+			"name": "차돌", "kind": "사륜 랠리 해치백", "note": "접지력이 높고 회복이 쉬워 처음 타기 좋다.",
+			"style": "hatch", "paint": "dedbd0", "accent": "1f8f8a", "stats": [3, 3, 5],
+			"car": {}, "drift": {}
+		},
+		"heukbeom": {
+			"name": "흑범", "kind": "사륜 스포츠 세단", "note": "최고 속도가 가장 높지만 회전이 둔하다.",
+			"style": "sedan", "paint": "2b3140", "accent": "e0a526", "stats": [5, 3, 3],
+			"car": {"mass": 1300.0, "top_speed": 50.0, "accel": 9.1, "steer_low_deg": 27.0, "steer_high_deg": 7.8, "steer_response": 4.0},
+			"drift": {"angle_power_deg": 34.0, "hold_response": 4.4}
+		},
+		"nalchi": {
+			"name": "날치", "kind": "후륜 경량 쿠페", "note": "가볍고 크게 미끄러진다. 기록에 도전하는 차.",
+			"style": "coupe", "paint": "d23b2c", "accent": "f1eee4", "stats": [4, 5, 1],
+			"car": {"mass": 1020.0, "top_speed": 47.5, "accel": 10.2, "rear_drive": 1.0, "traction": 1.45, "steer_response": 6.0},
+			"drift": {"entry_time": 0.28, "hold_rear_grip": 0.8, "angle_power_deg": 45.0, "angle_coast_deg": 19.0, "counter_steer": 0.75}
+		},
+		"sodam": {
+			"name": "소담", "kind": "앞바퀴 굴림 국민 소형차", "note": "80년대 국산 소형차 분위기. 느리지만 방향을 바로 바꾼다.",
+			"style": "compact", "paint": "e8b53a", "accent": "3a3f47", "stats": [2, 4, 4],
+			"car": {"mass": 960.0, "top_speed": 44.5, "accel": 9.6, "rear_drive": 0.15, "traction": 1.35, "steer_high_deg": 10.5, "steer_response": 7.0, "grip_scale": 1.76},
+			"drift": {"angle_power_deg": 32.0, "hold_response": 5.8}
+		},
+		"maru": {
+			"name": "마루", "kind": "사륜 소형 SUV", "note": "국산 소형 SUV 분위기. 자갈과 진흙에서 강하다.",
+			"style": "suv", "paint": "3f6f9e", "accent": "e9e6da", "stats": [2, 3, 4],
+			"car": {"mass": 1450.0, "top_speed": 44.8, "accel": 9.0, "loose_grip": 1.05, "body_roll": 0.4, "steer_response": 4.6, "spring": 31000.0, "damper": 4500.0},
+			"drift": {}
+		}
 	}
 }

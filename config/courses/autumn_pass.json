@@ -1,0 +1,49 @@
+{
+	"id": "autumn",
+	"name": "단풍 고갯길",
+	"closed": false,
+	"scenery": "autumn",
+	"half_width": 5.5,
+	"wall_offset": 8.5,
+	"start": 130,
+	"finish": 2345,
+	"checkpoints": [
+		530,
+		1080,
+		1740
+	],
+	"dev_splits": [
+		15.4,
+		22.5,
+		25.3,
+		21.3
+	],
+	"segments": [
+		{"type": "straight", "length": 230, "surface": "asphalt"},
+		{"type": "arc", "radius": 90, "turn_left_deg": 55, "surface": "asphalt"},
+		{"type": "straight", "length": 70, "surface": "gravel", "rise": 2},
+		{"type": "arc", "radius": 65, "turn_left_deg": -85, "surface": "gravel", "rise": 2},
+		{"type": "straight", "length": 100, "surface": "gravel", "rise": 5},
+		{"type": "arc", "radius": 55, "turn_left_deg": 100, "surface": "gravel", "rise": 2},
+		{"type": "straight", "length": 90, "surface": "mud", "rise": 2},
+		{"type": "arc", "radius": 80, "turn_left_deg": -65, "surface": "mud"},
+		{"type": "straight", "length": 80, "surface": "gravel", "rise": 3},
+		{"type": "arc", "radius": 45, "turn_left_deg": -95, "surface": "gravel"},
+		{"type": "straight", "length": 110, "surface": "asphalt", "rise": 5},
+		{"type": "arc", "radius": 70, "turn_left_deg": 80, "surface": "asphalt"},
+		{"type": "straight", "length": 60, "surface": "gravel", "rise": 1},
+		{"type": "arc", "radius": 50, "turn_left_deg": 85, "surface": "gravel"},
+		{"type": "straight", "length": 90, "surface": "mud", "rise": -3},
+		{"type": "arc", "radius": 75, "turn_left_deg": -70, "surface": "mud"},
+		{"type": "straight", "length": 50, "surface": "gravel", "rise": -2},
+		{"type": "arc", "radius": 60, "turn_left_deg": -80, "surface": "gravel", "rise": -2},
+		{"type": "straight", "length": 120, "surface": "asphalt", "rise": -6},
+		{"type": "arc", "radius": 100, "turn_left_deg": 60, "surface": "asphalt"},
+		{"type": "straight", "length": 70, "surface": "gravel", "rise": -3},
+		{"type": "arc", "radius": 42, "turn_left_deg": -105, "surface": "gravel"},
+		{"type": "straight", "length": 110, "surface": "mud", "rise": -3},
+		{"type": "arc", "radius": 85, "turn_left_deg": 55, "surface": "mud"},
+		{"type": "straight", "length": 100, "surface": "asphalt"},
+		{"type": "straight", "length": 160, "surface": "asphalt"}
+	]
+}

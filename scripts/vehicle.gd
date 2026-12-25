@@ -24,6 +24,9 @@ const TRIGGER_BUFFER := 0.25
 const MAX_FRONT_ANGLE := deg_to_rad(45.0)
 const MAX_YAW_ACCEL := 45.0
 const WALL_COOLDOWN := 0.2
+## 단마다 낼 수 있는 속도. 최고 속도에 대한 비율이다.
+const GEARS: Array[float] = [0.28, 0.46, 0.65, 0.85, 1.13]
+const SHIFT_TIME := 0.12
 
 
 class Wheel:
@@ -40,6 +43,9 @@ class Wheel:
 var steer_input := 0.0
 var throttle := 0.0
 var brake := 0.0
+## 수동 변속. 알맞은 단을 쓰면 자동보다 조금 빠르고, 틀리면 느리다.
+var manual := false
+var gear := 0
 
 var wheels: Array[Wheel] = []
 var state := State.GRIP
@@ -55,6 +61,7 @@ var _prev_brake := 0.0
 var _prev_velocity := Vector3.ZERO
 var _path_rate := 0.0
 var _wall_timer := 0.0
+var _shift_timer := 0.0
 var _pending_spawn: Variant = null
 
 
@@ -98,6 +105,7 @@ func respawn(at: Transform3D) -> void:
 	angular_velocity = Vector3.ZERO
 	state = State.GRIP
 	steer = 0.0
+	gear = 0
 	slip_angle = 0.0
 	forward_speed = 0.0
 	_trigger_time = 0.0
@@ -139,6 +147,7 @@ func _physics_process(dt: float) -> void:
 
 	_measure_path_rate(dt)
 	_cast_wheels(up)
+	_update_gear(dt)
 	steer = move_toward(steer, clampf(steer_input, -1.0, 1.0), Tuning.car["steer_response"] * dt)
 	_update_drift_state(speed, dt)
 	_update_front_angle(speed)
@@ -159,6 +168,49 @@ func _measure_path_rate(dt: float) -> void:
 		rate = clampf(a.angle_to(b) / dt, -4.0, 4.0)
 	_path_rate = lerpf(_path_rate, rate, 0.25)
 	_prev_velocity = linear_velocity
+
+
+## 수동일 때 한 단 올리거나(+1) 내린다(-1). 엔진이 넘치게 도는 저단으로는 내려가지 않는다.
+func shift(step: int) -> void:
+	var next := clampi(gear + step, 0, GEARS.size() - 1)
+	if not manual or next == gear or (step < 0 and forward_speed > _gear_top(next) * 1.08):
+		return
+	gear = next
+	_shift_timer = SHIFT_TIME
+
+
+## 지금 단에서의 엔진 회전. 1이 한계다.
+func revs() -> float:
+	var low := _gear_top(gear - 1) * 0.6 if gear > 0 else 0.0
+	return clampf((absf(forward_speed) - low) / (_gear_top(gear) - low), 0.0, 1.05)
+
+
+func _gear_top(index: int) -> float:
+	return GEARS[index] * Tuning.car["top_speed"]
+
+
+func _update_gear(dt: float) -> void:
+	_shift_timer = maxf(_shift_timer - dt, 0.0)
+	if manual:
+		return
+	if gear < GEARS.size() - 1 and forward_speed > _gear_top(gear):
+		gear += 1
+	elif gear > 0 and forward_speed < _gear_top(gear - 1) * 0.88:
+		gear -= 1
+
+
+## 단에 따른 구동력 배율. 자동은 언제나 1이다.
+func _gear_power() -> float:
+	if not manual:
+		return 1.0
+	if _shift_timer > 0.0:
+		return 0.0
+	var use := forward_speed / _gear_top(gear)
+	if use > 1.0:
+		return 0.0
+	if gear == 0 or use > 0.55:
+		return 1.13
+	return lerpf(0.25, 1.13, maxf(use, 0.0) / 0.55)
 
 
 func _cast_wheels(up: Vector3) -> void:
@@ -242,7 +294,7 @@ func _apply_wheel_forces(w: Wheel, up: Vector3, fwd: Vector3, dt: float) -> void
 	var velocity := _velocity_at(w.contact)
 	var v_long := velocity.dot(dir)
 	var v_side := velocity.dot(side)
-	var grip: float = s["grip"] * c["grip_scale"]
+	var grip := Tuning.grip(w.surface)
 	var max_force := grip * w.load_n
 	# 한 프레임 안에 속도를 0 너머로 뒤집지 못하게 하는 상한. 정지 상태의 떨림을 막는다.
 	var stop_force := mass * 0.25 / dt * 0.5
@@ -257,9 +309,9 @@ func _apply_wheel_forces(w: Wheel, up: Vector3, fwd: Vector3, dt: float) -> void
 	elif brake > 0.0 and throttle <= 0.0:
 		force -= brake * c["accel"] * 0.6 * mass * share * clampf(1.0 + v_long / c["reverse_speed"], 0.0, 1.0)
 	if throttle > 0.0:
-		force += throttle * c["accel"] * mass * share * (1.0 - pow(clampf(v_long / vmax, 0.0, 1.0), 3.0))
-	force = clampf(force, -max_force, max_force)
-	var used := absf(force) / maxf(max_force, 1.0)
+		force += throttle * _gear_power() * c["accel"] * mass * share * (1.0 - pow(clampf(v_long / vmax, 0.0, 1.0), 3.0))
+	force = clampf(force, -max_force, max_force * c["traction"])
+	var used := minf(absf(force) / maxf(max_force, 1.0), 1.0)
 	# 구름 저항과, 노면 최고 속도를 넘었을 때의 추가 저항.
 	var resist := 0.35 + maxf(absf(v_long) - vmax, 0.0) * 1.2
 	force -= signf(v_long) * minf(resist * mass * 0.25, absf(v_long) * stop_force)
@@ -285,7 +337,9 @@ func _apply_yaw_assist(up: Vector3, speed: float) -> void:
 	if state == State.GRIP:
 		if speed < 2.0:
 			return
-		var grip: float = surface_average("grip") * Tuning.car["grip_scale"]
+		var grip := 0.0
+		for w in wheels:
+			grip += Tuning.grip(w.surface) / grounded_count() if w.grounded else 0.0
 		var wanted := -forward_speed * tan(front_angle) / (HALF_BASE * 2.0)
 		var limit := grip * GRAVITY / speed
 		accel = 5.0 * (clampf(wanted, -limit, limit) - yaw_rate)

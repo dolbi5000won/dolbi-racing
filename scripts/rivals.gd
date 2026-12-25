@@ -8,6 +8,7 @@ signal bumped(strength: float)
 const COUNT := 14
 const FIRST_GAP := 24.0
 const GAP := 17.0
+const BACK_GAP := 8.5
 const SLOWEST := 0.74
 const FASTEST := 0.93
 const LANE_LIMIT := 4.0
@@ -32,6 +33,10 @@ var course: Course
 var car: Vehicle
 var list: Array[Rival] = []
 var running := false
+## 0이면 타임어택처럼 혼자 달린다.
+var count := COUNT
+## 출발 순위. 앞선 코스의 결과가 다음 코스로 이어진다.
+var start_place := COUNT + 1
 var player := Vector2.ZERO  # (거리, 왼쪽 offset)
 
 var _index := -1
@@ -39,10 +44,11 @@ var _profile := PackedFloat32Array()
 
 
 func _ready() -> void:
-	_profile = course.speed_profile(Tuning.car["top_speed"] * 0.95, 7.0)
-	for i in COUNT:
+	_profile = course.speed_profile(7.0)
+	var styles := CarModel.STYLES.keys()
+	for i in count:
 		var r := Rival.new()
-		r.node = CarModel.build_static(PAINTS[i % PAINTS.size()], Color.WHITE if i % 2 == 0 else Color("25282e"))
+		r.node = CarModel.build_static(PAINTS[i % PAINTS.size()], Color.WHITE if i % 2 == 0 else Color("25282e"), styles[(i * 2) % styles.size()])
 		add_child(r.node)
 		r.dust = CarEffects.make_dust(r.node, 26)
 		r.dust.position = Vector3(0, 0.2, 1.6)
@@ -55,9 +61,13 @@ func reset() -> void:
 	running = false
 	_index = course.nearest(car.global_position)
 	_locate_player()
-	for i in COUNT:
+	var behind := COUNT + 1 - start_place
+	for i in count:
 		var r := list[i]
-		r.distance = course.start_distance + FIRST_GAP + GAP * i
+		if i < behind:
+			r.distance = maxf(course.start_distance - BACK_GAP * (behind - i), 4.0)
+		else:
+			r.distance = course.start_distance + FIRST_GAP + GAP * (i - behind)
 		r.speed = 0.0
 		r.lane = 2.4 if i % 2 == 0 else -2.4
 		r.lane_target = r.lane

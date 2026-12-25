@@ -5,12 +5,13 @@ extends RefCounted
 const PATH := "user://laps.csv"
 
 
-static func write(event: String, seconds: float) -> void:
+static func write(event: String, seconds: float, splits: Array[float] = []) -> void:
 	var exists := FileAccess.file_exists(PATH)
 	var file := FileAccess.open(PATH, FileAccess.READ_WRITE if exists else FileAccess.WRITE)
 	if file == null:
 		return
 	if not exists:
-		file.store_line("time,event,seconds")
+		file.store_line("time,event,seconds,car,splits")
 	file.seek_end()
-	file.store_line("%s,%s,%.3f" % [Time.get_datetime_string_from_system(), event, seconds])
+	var parts := splits.map(func(s: float) -> String: return "%.2f" % s)
+	file.store_line("%s,%s,%.3f,%s,%s" % [Time.get_datetime_string_from_system(), event, seconds, Tuning.selected, "/".join(parts)])

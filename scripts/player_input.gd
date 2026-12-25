@@ -17,11 +17,15 @@ static func register_actions() -> void:
 	_action("brake", [KEY_S, KEY_DOWN, KEY_SPACE], [], JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_action("restart", [KEY_R], [JOY_BUTTON_Y])
 	_action("camera", [KEY_C], [JOY_BUTTON_X])
-	_action("next_map", [KEY_M], [JOY_BUTTON_START])
+	_action("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START])
+	_action("shift_up", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
+	_action("shift_down", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
 	_action("tuning", [KEY_TAB], [JOY_BUTTON_BACK])
 
 
 static func _action(action: String, keys: Array, buttons: Array, axis := -1, axis_value := 0.0) -> void:
+	if InputMap.has_action(action):
+		return
 	InputMap.add_action(action, 0.1)
 	for key: Key in keys:
 		var e := InputEventKey.new()
@@ -45,6 +49,10 @@ func _physics_process(_dt: float) -> void:
 	car.steer_input = Input.get_axis("steer_left", "steer_right")
 	car.throttle = Input.get_action_strength("throttle")
 	car.brake = Input.get_action_strength("brake")
+	if Input.is_action_just_pressed("shift_up"):
+		car.shift(1)
+	if Input.is_action_just_pressed("shift_down"):
+		car.shift(-1)
 
 
 ## 출발 전과 경기가 끝난 뒤. 정지 상태에서 제동을 밟으면 후진하므로 멈추면 뗀다.

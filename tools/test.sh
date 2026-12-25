@@ -1,7 +1,7 @@
 #!/bin/sh
 # 시험 묶음을 동시에 돌린다. 하나라도 실패하면 1로 끝난다.
 cd "$(dirname "$0")/.." || exit 1
-suites=${*:-basic drift laps input coast race}
+suites=${*:-basic drift laps input flow scenery cars gearbox race_coast race_autumn race_coal}
 out=$(mktemp -d)
 pids=""
 for s in $suites; do

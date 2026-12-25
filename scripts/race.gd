@@ -15,6 +15,8 @@ var course: Course
 var car: Vehicle
 var rivals: Rivals
 var log_enabled := true
+## 타임어택과 연습은 제한 시간이 없다.
+var timed := true
 
 var phase := Phase.COUNTDOWN
 var time_left := 0.0
@@ -33,7 +35,7 @@ func _ready() -> void:
 
 func start() -> void:
 	if phase == Phase.RACING:
-		_log("coast_restart")
+		_log("restart")
 	phase = Phase.COUNTDOWN
 	elapsed = 0.0
 	_split_start = 0.0
@@ -66,11 +68,12 @@ func _physics_process(dt: float) -> void:
 				rivals.running = true
 		Phase.RACING:
 			elapsed += dt
-			time_left -= dt
+			if timed:
+				time_left -= dt
 			position = rivals.player_position()
 			if rivals.player.x >= gates()[splits.size()]:
 				_pass_gate()
-			elif time_left <= 0.0:
+			elif timed and time_left <= 0.0:
 				time_left = 0.0
 				_end(Phase.TIME_UP)
 
@@ -83,15 +86,15 @@ func _pass_gate() -> void:
 		return
 	var bonus := course.dev_splits[splits.size()] * TIME_MARGIN
 	time_left += bonus
-	checkpoint_passed.emit(splits.size() - 1, bonus)
+	checkpoint_passed.emit(splits.size() - 1, bonus if timed else 0.0)
 
 
 func _end(result: Phase) -> void:
 	phase = result
-	_log("coast_finish" if result == Phase.FINISHED else "coast_time_up")
+	_log("finish" if result == Phase.FINISHED else "time_up")
 	ended.emit(result == Phase.FINISHED)
 
 
 func _log(event: String) -> void:
 	if log_enabled:
-		RunLog.write(event, elapsed)
+		RunLog.write("%s_%s" % [course.id, event], elapsed, splits)

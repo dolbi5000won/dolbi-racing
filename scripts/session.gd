@@ -1,0 +1,71 @@
+class_name Session
+extends RefCounted
+## 한 번의 도전: 어떤 방식으로, 어떤 차로, 몇 번째 코스를 달리는지와 그동안의 결과.
+
+enum Mode { CHAMPIONSHIP, TIME_ATTACK, PRACTICE }
+
+const MODE_NAMES := ["챔피언십", "타임어택", "연습"]
+const COURSES := [
+	{"id": "coast", "name": "염전 해안길", "path": "res://config/courses/salt_coast.json", "note": "흙 · 소금 · 아스팔트\n넓은 코너에서 길게 미끄러지기"},
+	{"id": "autumn", "name": "단풍 고갯길", "path": "res://config/courses/autumn_pass.json", "note": "자갈 · 진흙 · 아스팔트\n노면이 바뀌는 곳에서 속도 맞추기"},
+	{"id": "coal", "name": "탄광 산길", "path": "res://config/courses/coal_mountain.json", "note": "자갈 · 좁은 아스팔트\n연속 급코너와 헤어핀"},
+]
+## 연습에서만 고를 수 있는 시험장.
+const GROUNDS := [
+	{"id": "loop", "name": "시험 코스", "path": "res://config/courses/test_loop.json", "note": "30초짜리 순환 코스"},
+	{"id": "ground", "name": "노면 시험장", "path": "", "note": "노면 다섯 가지를 나란히 놓은 평지"},
+]
+const LAST_PLACE := Rivals.COUNT + 1
+
+var mode := Mode.CHAMPIONSHIP
+var course := 0
+var car := "chadol"
+var manual := false
+var start_place := LAST_PLACE
+var retries := 0
+## 코스마다 {name, place, time, splits}
+var results: Array[Dictionary] = []
+
+
+func place() -> Dictionary:
+	return (COURSES + GROUNDS)[course]
+
+
+static func find(id: String) -> int:
+	for i in (COURSES + GROUNDS).size():
+		if (COURSES + GROUNDS)[i]["id"] == id:
+			return i
+	return 0
+
+
+func has_rivals() -> bool:
+	return mode == Mode.CHAMPIONSHIP
+
+
+## 완주한 코스를 적는다. 같은 코스를 다시 달려 완주하면 새 결과로 바꾼다.
+func finish(race: Race) -> void:
+	while results.size() > course:
+		results.pop_back()
+	results.append({"name": place()["name"], "place": race.position, "time": race.elapsed, "splits": race.splits.duplicate()})
+
+
+func has_next() -> bool:
+	return mode == Mode.CHAMPIONSHIP and results.size() == course + 1 and course + 1 < COURSES.size()
+
+
+## 이번 순위가 다음 코스의 출발 순위가 된다.
+func advance() -> void:
+	start_place = results[course]["place"]
+	course += 1
+
+
+func is_complete() -> bool:
+	return mode == Mode.CHAMPIONSHIP and results.size() == COURSES.size()
+
+
+func total_time() -> float:
+	return results.reduce(func(sum: float, r: Dictionary) -> float: return sum + r["time"], 0.0)
+
+
+static func clock(seconds: float) -> String:
+	return "%d:%05.2f" % [int(seconds) / 60, fmod(seconds, 60.0)]

@@ -5,6 +5,7 @@ extends RefCounted
 
 const STEP := 2.0
 
+var id := ""
 var title := ""
 var half_width := 5.5
 var wall_offset := 8.0
@@ -26,6 +27,7 @@ var dev_splits: Array[float] = []
 static func load_file(path: String) -> Course:
 	var data := Tuning.read_json(path)
 	var c := Course.new()
+	c.id = data.get("id", "")
 	c.title = data["name"]
 	c.half_width = data["half_width"]
 	c.wall_offset = data["wall_offset"]
@@ -116,12 +118,14 @@ func locate(pos: Vector3, i: int) -> Vector2:
 	return Vector2(i * spacing + d.dot(direction(headings[i])), d.dot(direction(headings[i] + PI / 2.0)))
 
 
-## 지점마다 낼 수 있는 속도. 코너 한계에서 거꾸로 제동 거리를 반영한다.
-func speed_profile(top: float, braking: float) -> PackedFloat32Array:
+## 상대 차량이 지점마다 낼 수 있는 속도. 코너 한계에서 거꾸로 제동 거리를 반영한다.
+## 플레이어가 고른 차와 상관없이 언제나 같은 공통 차량 값을 쓴다.
+func speed_profile(braking: float) -> PackedFloat32Array:
+	var top := Tuning.common("top_speed") * 0.95
 	var profile := PackedFloat32Array()
 	profile.resize(size())
 	for i in size():
-		var grip: float = Tuning.surfaces[surfaces[i]]["grip"] * Tuning.car["grip_scale"] * Vehicle.GRAVITY
+		var grip := float(Tuning.surfaces[surfaces[i]]["grip"]) * Tuning.common("grip_scale") * Vehicle.GRAVITY
 		profile[i] = minf(top, sqrt(grip / maxf(absf(curvature[i]), 0.0001)))
 	for i in range(size() - 2, -1, -1):
 		profile[i] = minf(profile[i], sqrt(profile[i + 1] ** 2 + 2.0 * braking * spacing))
