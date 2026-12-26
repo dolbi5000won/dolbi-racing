@@ -41,7 +41,7 @@ static func material() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = "shader_type spatial;
 render_mode cull_disabled;
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+" + SurfaceArt.HAZE_VALUES + "uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 varying vec3 at;
 varying vec3 facing;
 void vertex() {
@@ -65,7 +65,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.05;
-}"
+" + SurfaceArt.HAZE + "}"
 	_material = ShaderMaterial.new()
 	_material.shader = shader
 	_material.set_shader_parameter("grain", SurfaceArt.texture("grain"))

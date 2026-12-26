@@ -30,7 +30,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=")
 		_args[parts[0]] = parts[1] if parts.size() > 1 else ""
-	SaveData.enabled = SaveData.enabled and not _args.has("autopilot")
+	SaveData.enabled = SaveData.enabled and not _args.has("autopilot") and not _args.has("tour")
 	SaveData.load_all()
 	if SaveData.enabled:
 		RunLog.write("launch")
@@ -141,7 +141,7 @@ func _load_world() -> void:
 		_spawn = course.start_transform()
 	Daylight.build(_world, course.scenery if course else "")
 	if course and course.scenery != "":
-		_scenery = CourseScenery.create(_world, course, int(_args["seed"]) if _args.has("seed") else randi())
+		_scenery = CourseScenery.create(_world, course, int(_args["seed"]) if _args.has("seed") else randi(), not _is_drive())
 	else:
 		WorldBuilder.ground(_world)
 	if course == null:

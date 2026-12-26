@@ -1,16 +1,21 @@
 #!/bin/sh
 # 시험 묶음을 나누어 동시에 돌린다. 하나라도 실패하면 1로 끝난다.
 cd "$(dirname "$0")/.." || exit 1
-roads="coast autumn hangang jeju coal"
-all="basic drift laps input flow scenery cars gearbox robust drive sky"
-for kind in race chaos novice drive rain; do
-	for road in $roads; do all="$all ${kind}_$road"; done
+# 오래 걸리는 것부터 시작해야 전체가 일찍 끝난다. 한강 도심길은 길어서 서툰 운전자 시험을 셋으로 나눈다.
+all="drive_hangang rain_hangang easy_hangang easyrain_hangang novice_hangang_1 novice_hangang_2 novice_hangang_3 race_hangang chaos_hangang"
+for road in coast autumn jeju coal; do
+	for kind in race chaos novice drive rain easy easyrain; do all="$all ${kind}_$road"; done
 done
+all="$all basic drift laps input flow scenery cars gearbox robust drive sky"
 suites=${*:-$all}
 out=$(mktemp -d)
 code=0
+# 문법 오류가 있으면 시험이 시작도 못 하고 멈춰 있으므로 먼저 걸러 낸다.
+if sh tools/godot.sh --headless --path . --check-only -s res://tests/test_runner.gd 2>&1 | grep -A1 "SCRIPT ERROR"; then
+	exit 1
+fi
 # CPU 코어 수만큼만 동시에 돌린다.
-echo $suites | tr ' ' '\n' | xargs -P "$(nproc)" -I{} sh -c 'sh tools/godot.sh --headless --fixed-fps 120 --path . res://tests/test_runner.tscn -- "$1" >"$2/$1.txt" 2>&1' _ {} "$out" || code=1
+echo $suites | tr ' ' '\n' | xargs -P "$(nproc)" -I{} sh -c 'timeout 900 sh tools/godot.sh --headless --fixed-fps 120 --path . res://tests/test_runner.tscn -- "$1" >"$2/$1.txt" 2>&1' _ {} "$out" || code=1
 for s in $suites; do
 	echo "== $s"
 	grep -E "^(PASS|FAIL|INFO|갇힘|ALL|[0-9]+ FAILED)|ERROR|WARNING|   at:" "$out/$s.txt"

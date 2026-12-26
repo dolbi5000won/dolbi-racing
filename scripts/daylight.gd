@@ -1,7 +1,8 @@
 class_name Daylight
 extends RefCounted
 ## 하늘과 빛. 코스마다 낮의 색이 다르고, 고른 하늘(낮, 밤, 비, 비 오는 밤)에 따라 바뀐다.
-## 셰이더 전역 값: mood는 빛을 받지 않는 재질에 곱하는 색, night는 불이 켜지는 정도, wet은 젖은 정도.
+## 셰이더 전역 값: mood는 빛을 받지 않는 재질에 곱하는 색, night는 불이 켜지는 정도, wet은 젖은 정도,
+## haze_low와 haze_high는 지평선과 하늘 높은 곳에 낀 안개의 색, haze는 안개의 짙기.
 
 const SKIES := {
 	"": {"top": "1f7fe0", "horizon": "bfe6f7", "ground": "7fb9cf", "sun": "ffffff", "energy": 0.6, "angle": Vector3(-55, 35, 0)},
@@ -75,6 +76,7 @@ static func build(parent: Node3D, scenery: String) -> void:
 	env.fog_density = now.get("fog", 0.0003)
 	env.fog_sky_affect = 0.0
 	env.fog_sun_scatter = 0.0
+	_set_haze(horizon, Color(str(now["top"])), env.fog_density)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(str(now.get("ambient", "dfeaf5")))
 	env.ambient_light_energy = now.get("ambient_energy", 0.38)
@@ -88,6 +90,18 @@ static func build(parent: Node3D, scenery: String) -> void:
 	sun.shadow_enabled = not is_wet()
 	sun.directional_shadow_max_distance = 60.0
 	parent.add_child(sun)
+
+
+## 땅과 건물의 안개. 비와 밤에는 위로 갈수록 하늘처럼 어둡게 해서, 높은 산이 그 뒤의 하늘보다 밝게 뜨지 않게 한다.
+static func _set_haze(horizon: Color, top: Color, density: float) -> void:
+	var low := horizon.srgb_to_linear()
+	var high := low
+	if MOODS.has(sky):
+		low = low * 0.9
+		high = top.srgb_to_linear() * 0.8
+	RenderingServer.global_shader_parameter_set("haze_low", Vector3(low.r, low.g, low.b))
+	RenderingServer.global_shader_parameter_set("haze_high", Vector3(high.r, high.g, high.b))
+	RenderingServer.global_shader_parameter_set("haze", density)
 
 
 ## 해나 달이 있는 쪽.

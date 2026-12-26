@@ -392,15 +392,16 @@ func _integrate_forces(body: PhysicsDirectBodyState3D) -> void:
 		if before.dot(normal) > 0.0:
 			normal = -normal
 		var strength := -before.dot(normal) / speed
+		var nose := -global_basis.z
+		nose.y = 0.0  # 앞이 조금 들린 채 정면으로 박아도 위로 튀지 않게 한다
 		var along := before.slide(normal)
 		if along.length() < 0.1 * speed:
-			along = (-global_basis.z).slide(normal)
+			along = nose.slide(normal)
 		if along.length() < 0.01:
 			along = normal.cross(Vector3.UP)
 		var keep := lerpf(Tuning.car["wall_keep_graze"], Tuning.car["wall_keep_head_on"], strength)
 		body.linear_velocity = along.normalized() * maxf(speed * keep, minf(speed, WALL_MIN_SPEED)) + normal * 1.5
 		# 앞머리를 벽을 따라가는 쪽으로 돌려, 벽에 코를 박은 채 기어가지 않게 한다.
-		var nose := -global_basis.z
 		var turn := Vector2(nose.x, nose.z).angle_to(Vector2(along.x, along.z))
 		body.angular_velocity = Vector3.UP * (clampf(-turn * 3.0, -2.0, 2.0) if absf(turn) < PI / 2.0 else 0.0)
 		_prev_velocity = body.linear_velocity

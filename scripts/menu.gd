@@ -249,8 +249,12 @@ func show_result(session: Session, race: Race, note: String) -> void:
 	var lines: Array[String] = []
 	if note != "":
 		lines.append(note + "\n")
-	for i in race.splits.size():
-		lines.append("구간 %d    %.2f초" % [i + 1, race.splits[i]])
+	var rows := race.splits.size() if race.splits.size() <= 6 else ceili(race.splits.size() / 2.0)
+	for row in rows:  # 구간이 많은 길은 두 줄로 나란히 적는다
+		var cells: Array[String] = []
+		for i in range(row, race.splits.size(), rows):
+			cells.append("구간 %d    %.2f초" % [i + 1, race.splits[i]])
+		lines.append("        ".join(cells))
 	if finished:
 		lines.append("합계    %s" % Session.clock(race.elapsed))
 	var title := "시간 초과"
@@ -272,10 +276,12 @@ func _show_final(session: Session) -> void:
 	var better := SaveData.submit_championship(last["place"], session.total_time(), session.car)
 	var lines: Array[String] = []
 	if better:
-		lines.append("최고 성적!\n")
+		lines.append("최고 성적!")
 	for r in session.results:
 		lines.append("%s    %d위    %s" % [r["name"], r["place"], Session.clock(r["time"])])
-		lines.append("      구간  " + "  ".join(r["splits"].map(func(t: float) -> String: return "%.2f" % t)))
+		var splits: Array = r["splits"].map(func(t: float) -> String: return "%.2f" % t)
+		for i in range(0, splits.size(), 9):
+			lines.append(("      구간  " if i == 0 else "                ") + "  ".join(splits.slice(i, i + 9)))
 	lines.append("\n합계  %s     재출발 %d번     차량 %s" % [Session.clock(session.total_time()), session.retries, Tuning.cars[session.car]["name"]])
 	_open("챔피언십 최종 %d위" % last["place"], [["메뉴로", quit_asked.emit, ""]], quit_asked.emit, "\n".join(lines))
 

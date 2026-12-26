@@ -125,6 +125,15 @@ func cone(base: Vector3, radius: float, height: float, sides: int, color: Color,
 			base + pb * radius, base + pa * radius, shade)
 
 
+## 미리 만들어 둔 묶음을 at 자리에 옮겨 찍는다. 같은 건물을 여러 번 세울 때 면을 새로 만드는 것보다 훨씬 빠르다.
+## at에 크기 바꾸기가 들어 있으면 법선이 틀어지므로 돌리기와 옮기기만 쓴다.
+func stamp(other: MeshBatch, at: Transform3D) -> void:
+	verts.append_array(at * other.verts)
+	normals.append_array(Transform3D(at.basis, Vector3.ZERO) * other.normals)
+	colors.append_array(other.colors)
+	uvs.append_array(other.uvs)
+
+
 func triangle_count() -> int:
 	return verts.size() / 3
 

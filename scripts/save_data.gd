@@ -38,11 +38,12 @@ static func load_all() -> void:
 	var records := _dict(data.get("best"))
 	for id: String in records:
 		var r := _dict(records[id])
-		if r.get("time") is float and r.get("splits") is Array and (r["splits"] as Array).size() == 4 and _all_numbers(r["splits"]):
+		# 구간 수가 다르면 길이 바뀌기 전의 기록이다.
+		if r.get("time") is float and r.get("splits") is Array and _all_numbers(r["splits"]) and (r["splits"] as Array).size() == Session.section_count(id.trim_suffix("_rain")):
 			best[id] = r
 	championship = _dict(data.get("championship"))
-	# 코스 수가 다른 때의 성적은 견줄 수 없으므로 쓰지 않는다.
-	if not (championship.get("time") is float and championship.get("place") is float and championship.get("roads") == float(Session.COURSES.size())):
+	# 코스 수나 길이가 다른 때의 성적은 견줄 수 없으므로 쓰지 않는다.
+	if not (championship.get("time") is float and championship.get("place") is float and championship.get("meters") == Session.season_length()):
 		championship = {}
 
 
@@ -71,7 +72,7 @@ static func submit_championship(place: int, time: float, car: String) -> bool:
 	var better: bool = championship.is_empty() or place < int(championship["place"]) \
 		or (place == int(championship["place"]) and time < float(championship["time"]))
 	if better:
-		championship = {"place": place, "time": time, "car": car, "roads": Session.COURSES.size()}
+		championship = {"place": place, "time": time, "car": car, "meters": Session.season_length()}
 		save()
 	return better
 
@@ -81,6 +82,9 @@ static func load_ghost(course: String) -> Dictionary:
 	if not enabled or not FileAccess.file_exists(path):
 		return {}
 	var data := _read(path)
+	# 지금의 최고 기록에서 나온 고스트만 쓴다. 길이 바뀌기 전의 고스트는 엉뚱한 곳을 달린다.
+	if not (best.has(course) and data.get("time") is float and absf(data["time"] - float(best[course]["time"])) < 0.01):
+		return {}
 	var frames: Variant = data.get("frames")
 	if not frames is Array or not (frames as Array).all(func(f: Variant) -> bool: return f is Array and f.size() == 4 and _all_numbers(f)):
 		return {}

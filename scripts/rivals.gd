@@ -11,6 +11,8 @@ const GAP := 17.0
 const BACK_GAP := 8.5
 const SLOWEST := 0.74
 const FASTEST := 0.93
+## 보통 길에서 출발선부터 결승선까지의 거리.
+const USUAL_RUN := 2400.0
 const LANE_LIMIT := 4.0
 const LENGTH := 4.0
 const WIDTH := 1.8
@@ -72,9 +74,16 @@ func reset() -> void:
 		r.lane = 2.4 if i % 2 == 0 else -2.4
 		r.lane_target = r.lane
 		r.avoiding = 0.0
-		r.pace = lerpf(SLOWEST, FASTEST, i / float(COUNT - 1))
+		r.pace = lerpf(SLOWEST, FASTEST, i / float(COUNT - 1)) * _long_road_pace(FIRST_GAP + GAP * i)
 		_place(r)
 		r.node.reset_physics_interpolation()
+
+
+## 긴 길에서는 앞차와의 처음 간격이 금세 줄어 모두 따라잡게 된다. 앞에 선 차일수록 그만큼 더 빨리 달리게 해서
+## 같은 실력이면 길이가 달라도 비슷한 순위로 들어오게 한다. 보통 길에서는 1이다.
+func _long_road_pace(gap: float) -> float:
+	var run := maxf(course.finish - course.start_distance, USUAL_RUN)
+	return (1.0 - gap / run) / (1.0 - gap / USUAL_RUN)
 
 
 ## 플레이어의 현재 순위. 1이 선두.

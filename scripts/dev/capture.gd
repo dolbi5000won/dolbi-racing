@@ -47,9 +47,13 @@ func tour(folder: String) -> void:
 	while not game._scenery or not game._race:
 		await get_tree().process_frame
 	var stops: Array = game._scenery.stops()
+	var course: Course = game._race.course
+	game._camera.set_process(false)  # 달려가지 않고 카메라만 자리마다 옮긴다
+	game._camera.fov = 72.0
 	for i in stops.size():
 		var far: float = 210.0 if "타워" in stops[i][0] else (0.0 if "한강" in stops[i][0] else 80.0)
-		while game._race.rivals.player.x < stops[i][1] - far and game._race.phase != Race.Phase.FINISHED:
+		game._camera.global_transform = course.place(maxf(stops[i][1] - far, course.start_distance), 0.0).translated(Vector3.UP * 2.4)
+		for n in 4:  # 가까이서만 보이는 모양이 바뀔 틈을 준다
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/tour_%d.png" % [folder, i])

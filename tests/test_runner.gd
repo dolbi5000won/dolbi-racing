@@ -15,14 +15,20 @@ func _ready() -> void:
 	Tuning.load_all(false)
 	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
 		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky}
-	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 75.0, "jeju": 80.0, "coal": 90.0}
+	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0}
 	for i in Session.COURSES.size():
 		var id: String = Session.COURSES[i]["id"]
 		suites["race_" + id] = _suite_race.bind(i, targets[id])
 		suites["chaos_" + id] = _suite_chaos.bind(i)
-		suites["novice_" + id] = _suite_novice.bind(i)
 		suites["drive_" + id] = _suite_drive_road.bind(i, "day")
 		suites["rain_" + id] = _suite_drive_road.bind(i, "rain")
+		suites["easy_" + id] = _suite_easy_drive.bind(i, "day")
+		suites["easyrain_" + id] = _suite_easy_drive.bind(i, "rain")
+		if id == "hangang":  # 길이 길어서 한 번씩 따로 돌린다
+			for luck in 3:
+				suites["novice_%s_%d" % [id, luck + 1]] = _suite_novice.bind(i, [luck], [0.8])
+		else:
+			suites["novice_" + id] = _suite_novice.bind(i, [0, 1, 2], [0.6, 0.7, 0.8])
 	var wanted := OS.get_cmdline_user_args()
 	for suite in suites:
 		if wanted.is_empty() or suite in wanted:
@@ -138,11 +144,13 @@ func _suite_flow() -> void:
 			game._race._pass_gate()
 		await _run(Session.COURSES.size() * 0.5 + 0.2)
 		_check("챔피언십: %d코스 결과 화면" % (i + 1), game._menu.visible, _titles(game))
+		_check("챔피언십: %d코스 구간 기록이 화면에 다 들어감" % (i + 1), _overflow(game) == "", _overflow(game))
 		if i < 4:
 			_press(game, "다음 코스: " + Session.COURSES[i + 1]["name"])
 			await _run(0.1)
 	_press(game, "최종 결과")
 	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("탄광 산길") and SaveData.championship["place"] == 2)
+	_check("챔피언십: 구간이 많은 길이 있어도 결과가 화면에 다 들어감", _overflow(game) == "", _overflow(game))
 	_press(game, "메뉴로")
 	await _run(0.1)
 	_check("메뉴: 결과에서 첫 화면으로", game._garage != null and game._menu._title.text == "돌비 랠리")
@@ -217,6 +225,9 @@ func _suite_scenery() -> void:
 		_check("%s: 모든 코너를 안내" % label, notes.filter(func(n: PaceNotes.Note) -> bool: return n.side != 0).size() == bends, "코너 %d개, 안내 %d개" % [bends, notes.size()])
 		_check("%s: 안내마다 두 언어의 음성이 있음" % label, notes.all(func(n: PaceNotes.Note) -> bool:
 			return n.clip in RaceSound.CLIPS and ["ko", "en"].all(func(v: String) -> bool: return ResourceLoader.exists(RaceSound.VOICE_DIR % v + n.clip + ".wav"))))
+		if c.id == "hangang":
+			_check("%s: 처음부터 끝까지 아스팔트" % label, Array(c.surfaces).all(func(s: String) -> bool: return s == "asphalt"))
+			_check("%s: 예전 2587m의 다섯 배" % label, absf(c.length - 2587.0 * 5.0) < 20.0, "%.0fm" % c.length)
 		_test_landmarks(c, label)
 		await get_tree().process_frame
 
@@ -227,6 +238,7 @@ func _test_landmarks(c: Course, label: String) -> void:
 	var fewest := 99
 	var most := 0
 	var closest := INF
+	var missing := {}
 	for luck in 6:
 		var root := Node3D.new()
 		add_child(root)
@@ -234,14 +246,20 @@ func _test_landmarks(c: Course, label: String) -> void:
 		layouts[str(s.placed)] = true
 		fewest = mini(fewest, s.placed.size())
 		most = maxi(most, s.placed.size())
-		for spot: Variant in s._spots:
-			var at: Vector2 = spot if spot is Vector2 else Vector2(spot, CoastScenery.LANDMARK_OFFSET)
-			var p := c.place(at.x, at.y).origin
-			closest = minf(closest, p.distance_to(c.points[c.nearest(p)]))
+		for mark: Array in s.footprints():
+			var p: Vector3 = mark[0]
+			var road := c.points[c.nearest(p)]
+			closest = minf(closest, Vector2(p.x - road.x, p.z - road.z).length() - float(mark[1]))
+		if c.id == "hangang":
+			var names := s.placed.map(func(o: Array) -> String: return o[0])
+			for wanted: String in ["여의도 국회의사당", "이순신 장군 동상", "동대문", "동대문디자인플라자 DDP", "강남역", "테헤란로"]:
+				missing[wanted] = missing.get(wanted, false) or not wanted in names
 		root.free()
 	_check("%s 랜드마크: 판마다 배치가 바뀜" % label, layouts.size() == 6, "6번 중 %d가지" % layouts.size())
 	_check("%s 랜드마크: 빠지는 곳이 없음" % label, fewest == most and fewest >= 6, "%d~%d곳" % [fewest, most])
-	_check("%s 랜드마크: 도로를 침범하지 않음" % label, closest > 30.0, "%.0fm" % closest)
+	_check("%s 랜드마크: 도로를 침범하지 않음" % label, closest > c.wall_offset + 3.0, "가장자리에서 길 가운데까지 %.0fm" % closest)
+	if c.id == "hangang":
+		_check("%s 랜드마크: 국회의사당·이순신·동대문·DDP·강남역·테헤란로가 언제나 있음" % label, not true in missing.values(), str(missing))
 
 
 ## 갓길 바닥도 풍경이 만들므로 풍경까지 세워야 실제 게임과 같다.
@@ -275,9 +293,14 @@ func _race_world(course := 0) -> Race:
 	return race
 
 
+## 길 끝까지 기다려 주는 틱 수. 평균 속도가 slowest(m/s)보다 느리면 끝내지 못한 것으로 본다.
+func _patience(race: Race, slowest := 15.0) -> int:
+	return int(race.course.length / slowest) * TICKS
+
+
 func _finish_race(race: Race) -> void:
 	var ticks := 0
-	while race.phase <= Race.Phase.RACING and ticks < 160 * TICKS:
+	while race.phase <= Race.Phase.RACING and ticks < _patience(race):
 		await get_tree().physics_frame
 		ticks += 1
 
@@ -296,7 +319,7 @@ func _suite_race(course: int, target: float) -> void:
 	_car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
 	race.rivals.bumped.connect(func(_s: float) -> void: hits[1] += 1)
 	var ticks := 0
-	while race.phase == Race.Phase.RACING and ticks < 160 * TICKS:
+	while race.phase == Race.Phase.RACING and ticks < _patience(race):
 		await get_tree().physics_frame
 		ticks += 1
 		flying += int(_car.grounded_count() == 0)
@@ -308,8 +331,10 @@ func _suite_race(course: int, target: float) -> void:
 	_check("%s: 앞차를 추월할 수 있음" % label, race.position < 12 and race.position > 1, "%d위" % race.position)
 	_check("%s: 상대차와 닿아도 멈추지 않음" % label, slowest > 5.0, "접촉 %d프레임, 최저 %.0fkm/h" % [hits[1], slowest * 3.6])
 	_check("%s: 노면에서 뜨지 않음" % label, flying < 12, "%d프레임" % flying)
-	await _run(5.0)
-	_check("%s: 결승선 뒤에서 멈춤" % label, _car.linear_velocity.length() < 3.0)
+	var crossed := _car.linear_velocity.length()
+	await _run(8.0)
+	var rest := race.course.length - race.rivals.player.x
+	_check("%s: 결승선 뒤에서 길이 끝나기 전에 멈춤" % label, _car.linear_velocity.length() < 1.0 and rest > 5.0, "결승선 %.0fkm/h, 길 끝까지 %.0fm 남음" % [crossed * 3.6, rest])
 	_world.get_node("Pilot").free()
 	_car.respawn(race.course.start_transform())
 	race.start()
@@ -400,6 +425,7 @@ func _suite_chaos(course: int) -> void:
 	var slowest := 0.0
 	var rescues := 0
 	var worst := {"벽 밖": 0.0, "기울기": 0.0, "높이": 0.0}
+	var where := ""
 	for run in ids.size():
 		Tuning.select_car(ids[run])
 		var race := _race_world(course)
@@ -422,7 +448,10 @@ func _suite_chaos(course: int) -> void:
 				var at := race.course.locate(_car.global_position, race.course.nearest(_car.global_position))
 				worst["벽 밖"] = maxf(worst["벽 밖"], absf(at.y) - race.course.wall_offset)
 				worst["기울기"] = maxf(worst["기울기"], rad_to_deg(_car.global_basis.y.angle_to(Vector3.UP)))
-				worst["높이"] = maxf(worst["높이"], absf(_car.global_position.y - race.course.points[race.course.nearest(_car.global_position)].y - 0.5))
+				var height := _car.global_position.y - race.course.points[race.course.nearest(_car.global_position)].y - 0.5
+				if absf(height) > worst["높이"]:
+					worst["높이"] = absf(height)
+					where = "%s %.0fm 옆 %.1f, 높이 %+.1f, %.0fkm/h" % [ids[run], at.x, at.y, height, _car.linear_velocity.length() * 3.6]
 			n.chaos = false
 			rounds += 1
 			(_world.get_node("Pilot") as Autopilot)._index = -1  # 마구잡이로 간 곳에서 다시 길을 찾는다
@@ -440,17 +469,17 @@ func _suite_chaos(course: int) -> void:
 			if race.phase != Race.Phase.RACING:
 				break
 	_check("%s 마구잡이: 언제나 다시 달릴 수 있음" % label, escaped == rounds, "%d/%d번, 60m 나아가는 데 가장 오래 %.1f초, 되돌림 최대 %d번" % [escaped, rounds, slowest, rescues])
-	_check("%s 마구잡이: 벽을 넘거나 뒤집히지 않음" % label, worst["벽 밖"] < 0.5 and worst["기울기"] < 50.0 and worst["높이"] < 1.5, str(worst))
+	_check("%s 마구잡이: 벽을 넘거나 뒤집히지 않음" % label, worst["벽 밖"] < 0.5 and worst["기울기"] < 50.0 and worst["높이"] < 1.5, "%s 가장 높이 뜬 곳: %s" % [worst, where])
 	Tuning.select_car("chadol")
 
 
 ## 느리고 실수하는 운전자도 완주할 수 있는지. 제한 시간을 정하는 근거로 쓴다.
-func _suite_novice(course: int) -> void:
+func _suite_novice(course: int, lucks: Array, paces: Array) -> void:
 	var label: String = Session.COURSES[course]["name"]
-	for pace: float in [0.6, 0.7, 0.8]:
+	for pace: float in paces:
 		var line: Array[String] = []
 		var finished := 0
-		for luck in 3:
+		for luck: int in lucks:
 			var race := _race_world(course)
 			var n := _add_novice(race, pace, luck + 10)
 			await _finish_race(race)
@@ -459,7 +488,14 @@ func _suite_novice(course: int) -> void:
 		if pace < 0.8:
 			print("INFO  %s 더 서툰 운전자(빠르기 %.1f): %s" % [label, pace, line])
 		else:
-			_check("%s 서툰 운전자(빠르기 %.1f)" % [label, pace], finished >= 2, str(line))
+			_check("%s 서툰 운전자(빠르기 %.1f)" % [label, pace], finished >= mini(lucks.size(), 2), str(line))
+
+
+## 메뉴의 글과 단추가 1280x720 화면에 다 들어가지 않으면 필요한 크기를 돌려준다.
+func _overflow(game: Node3D) -> String:
+	var column: Control = game._menu._title.get_parent()
+	var need := column.get_combined_minimum_size() + Vector2(column.offset_left, column.offset_top - column.offset_bottom)
+	return "" if need.x <= 1280.0 and need.y <= 720.0 else "%.0f x %.0f 필요" % [need.x, need.y]
 
 
 ## 깨진 저장 파일, 창 전환, 패드 분리, 끼임, 시험 기록 묶기.
@@ -501,6 +537,18 @@ func _suite_robust() -> void:
 	SaveData.load_all()
 	_check("저장하고 다시 읽기", SaveData.settings["volume"] == 0.4 and SaveData.best["coal"]["time"] == 90.0
 		and int(SaveData.championship["place"]) == 3 and SaveData.load_ghost("coal")["frames"].size() == 2)
+
+	# 길이 새로 바뀌면 옛 길에서 세운 기록은 견줄 수 없다. 한강 도심길은 구간이 4개에서 18개로 늘었다.
+	var ghost := "{\"car\": \"maru\", \"time\": 71.5, \"step\": 0.1, \"frames\": [[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]}"
+	_write_file("save.json", "{\"best\": {\"hangang\": {\"time\": 71.5, \"splits\": [17.0, 18.0, 18.5, 18.0], \"car\": \"maru\"}, \"hangang_rain\": {\"time\": 80.0, \"splits\": [20.0, 20.0, 20.0, 20.0], \"car\": \"maru\"}, \"jeju\": {\"time\": 85.0, \"splits\": [21.0, 21.0, 22.0, 21.0], \"car\": \"maru\"}}, \"championship\": {\"place\": 2, \"time\": 400.0, \"car\": \"maru\", \"roads\": 5}}")
+	_write_file("ghost_hangang.json", ghost)
+	SaveData.load_all()
+	_check("길이 바뀌기 전의 기록과 고스트는 쓰지 않음", SaveData.best.keys() == ["jeju"] and SaveData.championship.is_empty() and SaveData.load_ghost("hangang").is_empty(), "%s %s" % [SaveData.best.keys(), SaveData.championship])
+	var many: Array = range(18).map(func(i: int) -> float: return 18.0 + i * 0.1)
+	SaveData.submit_time("hangang_rain", 341.3, many, "maru", [[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]])
+	SaveData.best = {}
+	SaveData.load_all()
+	_check("새 길의 기록은 구간 18개까지 저장하고 다시 읽기", SaveData.best.has("hangang_rain") and SaveData.load_ghost("hangang_rain").has("frames"), str(SaveData.best.keys()))
 
 	_write_file("laps.csv", "time,event,seconds\n2026-01-01T00:00:00,lap,30.0\n")
 	SaveData.settings["fullscreen"] = false
@@ -594,6 +642,7 @@ func _suite_drive() -> void:
 	await _run(0.3)
 	_check("드라이브: 차를 고르면 신호 없이 바로 출발", game._race.can_drive() and not game._race.timed and game._race.rivals.list.is_empty() and Tuning.selected == "sodam")
 	_check("드라이브: 자동 변속이고, 저장한 변속 설정은 그대로", not game._car.manual and SaveData.settings["manual"])
+	_check("드라이브: 길에 체크포인트 문이 없음", _arches(game, "체크포인트") == 0 and _arches(game, "결승") == 1, "%d개" % _arches(game, "체크포인트"))
 	var visual: CarVisual = game._visual
 	_check("드라이브: 운전석에서 시작", game._camera.view == ChaseCamera.View.COCKPIT and visual._interior.visible)
 	_key(KEY_UP, true)
@@ -635,8 +684,14 @@ func _suite_drive() -> void:
 	_start(game, Session.Mode.TIME_ATTACK, 0)
 	await _run(0.2)
 	_check("시점: 드라이브와 경기를 따로 기억", game._camera.view == ChaseCamera.View.CHASE and not game._car.relaxed)
+	_check("경기: 체크포인트마다 문이 있음", _arches(game, "체크포인트") == game._race.course.checkpoints.size(), "%d개" % _arches(game, "체크포인트"))
 	game.free()
 	SaveData.settings["manual"] = false
+
+
+## 길 위에 선 문 가운데 이 글자를 단 것의 수.
+func _arches(game: Node3D, text: String) -> int:
+	return game._world.get_children().filter(func(n: Node) -> bool: return n is Label3D and n.text == text).size()
 
 
 ## 자동 운전으로 길 하나를 끝까지. 다음 길로 저절로 이어져야 한다.
@@ -656,7 +711,7 @@ func _suite_drive_road(course: int, sky: String) -> void:
 	game._world.add_child(pilot)
 	var car: Vehicle = game._car
 	var race: Race = game._race
-	var hits := [0, 0]
+	var hits := [0]
 	car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
 	var fastest := 0.0
 	var slowest := INF
@@ -664,7 +719,7 @@ func _suite_drive_road(course: int, sky: String) -> void:
 	var slid := 0.0
 	var names := {}
 	var seconds := 0.0
-	while race.phase == Race.Phase.RACING and seconds < 300.0:
+	while race.phase == Race.Phase.RACING and seconds < _patience(race, 8.0) / float(TICKS):
 		await get_tree().physics_frame
 		seconds += 1.0 / TICKS
 		fastest = maxf(fastest, car.forward_speed)
@@ -680,7 +735,14 @@ func _suite_drive_road(course: int, sky: String) -> void:
 	await _run(DriveHud.FADE + 0.6)
 	_check("%s 드라이브: 다음 길로 저절로 이어짐" % label, game._race.course.id == Session.COURSES[(course + 1) % Session.COURSES.size()]["id"] and game._race.can_drive() and game._car.linear_velocity.length() < 3.0)
 	game.free()
-	# 반응이 늦고 가끔 엉뚱하게 꺾는 사람
+
+
+## 반응이 늦고 가끔 엉뚱하게 꺾는 사람이 드라이브 모드의 도움을 받아 달린다.
+func _suite_easy_drive(course: int, sky: String) -> void:
+	var label: String = "%s %s" % [Session.COURSES[course]["name"], Daylight.NAMES[sky]]
+	Daylight.choose(sky)
+	Tuning.select_car("nalchi")
+	var hits := [0]
 	var calm := _race_world(course)
 	calm.cruise = true
 	calm.timed = false
@@ -694,12 +756,14 @@ func _suite_drive_road(course: int, sky: String) -> void:
 	easy.car = _car
 	_world.add_child(easy)
 	var n := _add_novice(calm, 0.9, 5)
-	_car.wall_hit.connect(func(_s: float) -> void: hits[1] += 1)
+	_car.wall_hit.connect(func(_s: float) -> void: hits[0] += 1)
 	var ticks := 0
-	while calm.phase == Race.Phase.RACING and ticks < 300 * TICKS:
+	while calm.phase == Race.Phase.RACING and ticks < _patience(calm, 8.0):
 		await get_tree().physics_frame
 		ticks += 1
-	_check("%s 드라이브: 서툴러도 벽에 거의 닿지 않고 끝까지" % label, calm.phase == Race.Phase.FINISHED and hits[1] <= 3 and calm._rescues == 0, "%.0f초, 벽 %d회, 실수 간격 %.0f초" % [ticks / float(TICKS), hits[1], n.mistake_every])
+	_check("%s 드라이브: 서툴러도 벽에 거의 닿지 않고 끝까지" % label, calm.phase == Race.Phase.FINISHED and hits[0] <= 3 and calm._rescues == 0, "%.0f초, 벽 %d회, 실수 간격 %.0f초" % [ticks / float(TICKS), hits[0], n.mistake_every])
+	Daylight.choose("day")
+	Tuning.select_car("chadol")
 
 
 ## 비가 오면 미끄럽고 시간을 더 준다. 하늘마다 켜지는 것이 다르고, 맑은 날로 돌아오면 모두 원래대로다.
@@ -892,7 +956,7 @@ func _test_drift_direction_change() -> void:
 
 
 func _test_wall() -> void:
-	for degrees: float in [10.0, 30.0, 60.0, 90.0]:
+	for degrees: float in [10.0, 30.0, 60.0, 89.0, 90.0]:
 		_fresh_world("dirt")
 		var body := StaticBody3D.new()
 		body.collision_layer = Vehicle.LAYER_WALL
@@ -914,10 +978,17 @@ func _test_wall() -> void:
 			before = maxf(before, _car.linear_velocity.length())
 			i += 1
 		_car.throttle = 0.0
-		await _run(0.5)
+		var kept := _car.linear_velocity.length()
+		var ground := _car.global_position.y
+		var highest := 0.0
+		for k in TICKS / 2:
+			await get_tree().physics_frame
+			highest = maxf(highest, _car.global_position.y - ground)
 		var after := _car.linear_velocity.length()
-		_check("벽 %d도 충돌: 멈추지 않고 속도만 잃음" % degrees, hit[0] > 0 and after > before * 0.3 and after < before,
-			"%.0f -> %.0f km/h" % [before * 3.6, after * 3.6])
+		_check("벽 %d도 충돌: 멈추지 않고 속도만 잃음" % degrees, hit[0] > 0 and kept < before
+			and kept > before * Tuning.car["wall_keep_head_on"] * 0.95 and after > Vehicle.WALL_MIN_SPEED,
+			"%.0f -> %.0f km/h, 0.5초 뒤 %.0f" % [before * 3.6, kept * 3.6, after * 3.6])
+		_check("벽 %d도 충돌: 위로 튀지 않음" % degrees, highest < 0.2, "%.2fm" % highest)
 
 
 func _test_laps() -> void:

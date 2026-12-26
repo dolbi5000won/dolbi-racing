@@ -8,7 +8,7 @@ const MODE_NAMES := ["챔피언십", "타임어택", "연습", "드라이브"]
 const COURSES := [
 	{"id": "coast", "name": "염전 해안길", "path": "res://config/courses/salt_coast.json", "note": "흙 · 소금 · 아스팔트\n넓은 코너에서 길게 미끄러지기"},
 	{"id": "autumn", "name": "단풍 고갯길", "path": "res://config/courses/autumn_pass.json", "note": "자갈 · 진흙 · 아스팔트\n노면이 바뀌는 곳에서 속도 맞추기"},
-	{"id": "hangang", "name": "한강 도심길", "path": "res://config/courses/hangang_city.json", "note": "아스팔트 · 공사 구간 흙길\n강변 빌딩 사이를 가장 빠르게"},
+	{"id": "hangang", "name": "한강 도심길", "path": "res://config/courses/hangang_city.json", "note": "아스팔트 · 약 13km\n여의도에서 광화문, 동대문, 강남을 지나 잠실까지"},
 	{"id": "jeju", "name": "제주 숲길", "path": "res://config/courses/jeju_forest.json", "note": "흙 · 아스팔트 · 자갈\n유채꽃과 오름 사이의 굽이길"},
 	{"id": "coal", "name": "탄광 산길", "path": "res://config/courses/coal_mountain.json", "note": "자갈 · 좁은 아스팔트\n연속 급코너와 헤어핀"},
 ]
@@ -18,6 +18,8 @@ const GROUNDS := [
 	{"id": "ground", "name": "노면 시험장", "path": "", "note": "노면 다섯 가지를 나란히 놓은 평지"},
 ]
 const LAST_PLACE := Rivals.COUNT + 1
+
+static var _roads := {}  # 코스 id -> 코스 파일의 내용
 
 var mode := Mode.CHAMPIONSHIP
 var course := 0
@@ -40,6 +42,24 @@ static func find(id: String) -> int:
 		if (COURSES + GROUNDS)[i]["id"] == id:
 			return i
 	return 0
+
+
+static func _road(id: String) -> Dictionary:
+	if _roads.is_empty():
+		for info: Dictionary in COURSES:
+			_roads[info["id"]] = JSON.parse_string(FileAccess.get_file_as_string(info["path"]))
+	return _roads.get(id, {})
+
+
+## 기록이 지금의 길에서 나온 것인지 가릴 때 쓰는 구간 수. 모르는 길이면 -1.
+static func section_count(id: String) -> int:
+	var road := _road(id)
+	return -1 if road.is_empty() else (road["checkpoints"] as Array).size() + 1
+
+
+## 챔피언십에서 달리는 거리의 합(m). 길이 바뀌면 옛 성적과 견줄 수 없어 이것으로 가린다.
+static func season_length() -> float:
+	return roundf(COURSES.reduce(func(sum: float, info: Dictionary) -> float: return sum + _road(info["id"])["finish"] - _road(info["id"])["start"], 0.0))
 
 
 ## 이번 길의 하늘.

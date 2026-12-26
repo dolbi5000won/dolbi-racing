@@ -129,14 +129,18 @@ func _terrain() -> void:
 	_commit_ground(heights, colors, -3.0)
 
 
-func _sea() -> void:
+func footprints() -> Array:
+	return _spots.map(func(s: float) -> Array: return [_course.place(s, LANDMARK_OFFSET).origin, 18.0])
+
+
+func _sea(middle := Vector2(0, -900), size := Vector2(7000, 7000)) -> void:
 	var m := SurfaceArt.water(Color("0f5f86"), Color("1f8f97"), Daylight.sun_direction(_course.scenery))
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(7000, 7000)
+	plane.size = size
 	plane.material = m
 	var node := MeshInstance3D.new()
 	node.mesh = plane
-	node.position = Vector3(0, SEA_Y, -900)
+	node.position = Vector3(middle.x, SEA_Y, middle.y)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_parent.add_child(node)
 

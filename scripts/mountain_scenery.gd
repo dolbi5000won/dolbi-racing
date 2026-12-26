@@ -69,7 +69,7 @@ func _build() -> void:
 		_miners_village()
 		_mine_works()
 		_coal_train(1066.0)
-		_tunnel()
+		_tunnel(TUNNEL, "검은골 터널", Color("6f6a60"))
 	elif _is_jeju():
 		_village(_theme["village"][0], _theme["village"][1])
 		_street_trees()
@@ -99,6 +99,10 @@ func _is_jeju() -> bool:
 
 func _height(k: int) -> float:
 	return _heights[k]
+
+
+func footprints() -> Array:
+	return _spots.map(func(at: Vector2) -> Array: return [_course.place(at.x, at.y).origin, 18.0])
 
 
 ## 길가에서 limit만큼 트인 자리를 찾는다. used에 있는 자리와는 gap 이상 떨어진다.
@@ -502,41 +506,6 @@ func _coal_train(distance: float) -> void:
 			b.box(wagon, Vector3(10.4, 2.2, 3.0), Color("5c6066") if i % 2 else Color("6b5a4c"))
 			b.box(wagon.translated_local(Vector3(0, 1.3, 0)), Vector3(9.4, 0.7, 2.4), Color("1f1f23"))
 	placed.append(["석탄 열차", distance])
-
-
-## 산을 뚫고 지나는 짧은 터널. 그림자를 드리워 안이 어두워진다.
-func _tunnel() -> void:
-	var c := _course
-	roofs = [TUNNEL]
-	var b := MeshBatch.new()
-	var lamps := MeshBatch.new()
-	var w := c.wall_offset + 0.5
-	var ring := [Vector2(-w, -0.4), Vector2(-w, 3.4), Vector2(-w * 0.72, 5.8), Vector2(0, 6.8), Vector2(w * 0.72, 5.8), Vector2(w, 3.4), Vector2(w, -0.4)]
-	var hill := [Vector2(-w - 24, -3), Vector2(-w - 9, 6.0), Vector2(0, 10.5), Vector2(w + 9, 6.0), Vector2(w + 24, -3)]
-	var first := c.index_at(TUNNEL[0])
-	var last := c.index_at(TUNNEL[1])
-	var at := func(i: int, p: Vector2) -> Vector3: return c.edge(i, -p.x) + Vector3.UP * p.y
-	for i in range(first, last, 2):
-		var j := mini(i + 2, last)
-		for k in ring.size() - 1:
-			b.quad(at.call(i, ring[k]), at.call(j, ring[k]), at.call(j, ring[k + 1]), at.call(i, ring[k + 1]), Color("6f6a60").darkened(0.08 * ((i / 2) % 2)))
-		for k in hill.size() - 1:
-			b.quad(at.call(i, hill[k]), at.call(j, hill[k]), at.call(j, hill[k + 1]), at.call(i, hill[k + 1]), Color("55703f").darkened(0.06 * ((i / 2 + k) % 2)))
-		if (i - first) % 6 == 0:
-			for x: float in [-w * 0.7, w * 0.7]:
-				lamps.box(c.place(i * c.spacing, x).translated(Vector3.UP * 5.55), Vector3(0.5, 0.14, 1.6), Color("ffe6a0"))
-	# 입구의 콘크리트 벽
-	for i: int in [first, last]:
-		for k in ring.size() - 1:
-			var t0 := k / float(ring.size() - 1) * (hill.size() - 1)
-			var t1 := (k + 1) / float(ring.size() - 1) * (hill.size() - 1)
-			var o0: Vector2 = (hill[int(t0)] as Vector2).lerp(hill[mini(int(t0) + 1, hill.size() - 1)], t0 - int(t0))
-			var o1: Vector2 = (hill[int(t1)] as Vector2).lerp(hill[mini(int(t1) + 1, hill.size() - 1)], t1 - int(t1))
-			b.quad(at.call(i, ring[k]), at.call(i, ring[k + 1]), at.call(i, o1), at.call(i, o0), CONCRETE.darkened(0.12))
-	b.commit(_parent, SurfaceArt.solid(), true)
-	lamps.commit(_parent, MeshBatch.paint(true))
-	var sign_at := c.place(TUNNEL[0] - 0.5, 0.0)
-	_text(sign_at.translated_local(Vector3(0, 8.0, 0)), "검은골 터널", 0.011, Color("26323c"))
 
 
 ## 멀리 겹쳐 보이는 산줄기. 단풍 고갯길에는 바위 봉우리, 탄광 산길에는 풍력발전기가 선다.

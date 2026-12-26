@@ -41,3 +41,15 @@ wet={
 "type": "float",
 "value": 0.0
 }
+haze_low={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+haze_high={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+haze={
+"type": "float",
+"value": 0.0
+}

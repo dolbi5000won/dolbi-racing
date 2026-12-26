@@ -20,6 +20,13 @@ var _banner := Color("1f8f8a")
 var _cell_size := 8.0
 
 var _luck := RandomNumberGenerator.new()
+var _checkpoints := true
+var _paved := false  # 벽까지 아스팔트로 포장한 길
+var _paving := {}  # 포장한 갓길
+var _signs: Array[float] = []  # 길 안내판을 세운 거리. 모두 길 오른쪽이다
+## 이보다 멀면 그리지 않는 거리. 0이면 끝까지 그린다. 길이 긴 시가지에서 쓴다.
+var _solid_range := 0.0
+var _tree_range := 0.0
 var _course: Course
 var _parent: Node3D
 var _rng := RandomNumberGenerator.new()
@@ -40,7 +47,8 @@ var _rows := 0
 
 
 ## luck_seed는 랜드마크 배치만 정한다. 나머지 풍경은 언제나 같다.
-static func create(parent: Node3D, course: Course, luck_seed: int) -> CourseScenery:
+## checkpoints를 끄면 길에 체크포인트 문을 세우지 않는다. 드라이브에서 쓴다.
+static func create(parent: Node3D, course: Course, luck_seed: int, checkpoints := true) -> CourseScenery:
 	var s: CourseScenery
 	match course.scenery:
 		"coast": s = CoastScenery.new()
@@ -50,11 +58,14 @@ static func create(parent: Node3D, course: Course, luck_seed: int) -> CourseScen
 	s._course = course
 	s._rng.seed = 20270215
 	s._luck.seed = luck_seed
+	s._checkpoints = checkpoints
 	s._build()
 	for batch: MeshBatch in s._solid.values():
-		batch.commit(parent, SurfaceArt.solid())
+		batch.commit(parent, SurfaceArt.solid()).visibility_range_end = s._solid_range
 	for batch: MeshBatch in s._soil.values():
 		batch.commit(parent, SurfaceArt.ground(s._rock, 0.21))
+	for batch: MeshBatch in s._paving.values():
+		batch.commit(parent, SurfaceArt.road("asphalt"))
 	s._commit_plants()
 	if Daylight.is_dark():
 		s._light_up()
@@ -66,6 +77,11 @@ func stops() -> Array:
 	var list := placed.filter(func(p: Array) -> bool: return p[1] > 0.0 and p[0] != "한라산")
 	list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	return list
+
+
+## 놓인 랜드마크마다 [가운데, 반지름]. 도로를 침범하지 않는지 시험할 때 쓴다.
+func footprints() -> Array:
+	return []
 
 
 func _build() -> void:
@@ -123,8 +139,8 @@ func _light_up() -> void:
 	var bright := MeshBatch.paint(true)
 	for batch: MeshBatch in _shine.values():
 		batch.commit(_parent, bright)
-	for child in _parent.get_children():  # 표지판 글자는 전조등을 받은 만큼만 밝다
-		if child is Label3D:
+	for child in _parent.get_children():  # 표지판 글자는 전조등을 받은 만큼만 밝다. 스스로 빛나는 글자는 그대로 둔다
+		if child is Label3D and not child.is_in_group("lit"):
 			child.modulate = child.modulate * Color(0.55, 0.56, 0.60)
 	if _bulbs.is_empty():
 		return
@@ -164,6 +180,41 @@ func _floodlit(b: MeshBatch, draw: Callable) -> void:
 	b.finish = Vector2(2, 0)
 	draw.call()
 	b.finish = Vector2.ZERO
+
+
+## 산을 뚫고 지나는 짧은 터널. 그림자를 드리워 안이 어두워진다.
+func _tunnel(span: Array, title: String, wall: Color) -> void:
+	var c := _course
+	roofs.append(span)
+	var b := MeshBatch.new()
+	var lamps := MeshBatch.new()
+	var w := c.wall_offset + 0.5
+	var ring := [Vector2(-w, -0.4), Vector2(-w, 3.4), Vector2(-w * 0.72, 5.8), Vector2(0, 6.8), Vector2(w * 0.72, 5.8), Vector2(w, 3.4), Vector2(w, -0.4)]
+	var hill := [Vector2(-w - 24, -3), Vector2(-w - 9, 6.0), Vector2(0, 10.5), Vector2(w + 9, 6.0), Vector2(w + 24, -3)]
+	var first := c.index_at(span[0])
+	var last := c.index_at(span[1])
+	var at := func(i: int, p: Vector2) -> Vector3: return c.edge(i, -p.x) + Vector3.UP * p.y
+	for i in range(first, last, 2):
+		var j := mini(i + 2, last)
+		for k in ring.size() - 1:
+			b.quad(at.call(i, ring[k]), at.call(j, ring[k]), at.call(j, ring[k + 1]), at.call(i, ring[k + 1]), wall.darkened(0.08 * ((i / 2) % 2)))
+		for k in hill.size() - 1:
+			b.quad(at.call(i, hill[k]), at.call(j, hill[k]), at.call(j, hill[k + 1]), at.call(i, hill[k + 1]), Color("55703f").darkened(0.06 * ((i / 2 + k) % 2)))
+		if (i - first) % 6 == 0:
+			for x: float in [-w * 0.7, w * 0.7]:
+				lamps.box(c.place(i * c.spacing, x).translated(Vector3.UP * 5.55), Vector3(0.5, 0.14, 1.6), Color("ffe6a0"))
+	# 입구의 콘크리트 벽
+	for i: int in [first, last]:
+		for k in ring.size() - 1:
+			var t0 := k / float(ring.size() - 1) * (hill.size() - 1)
+			var t1 := (k + 1) / float(ring.size() - 1) * (hill.size() - 1)
+			var o0: Vector2 = (hill[int(t0)] as Vector2).lerp(hill[mini(int(t0) + 1, hill.size() - 1)], t0 - int(t0))
+			var o1: Vector2 = (hill[int(t1)] as Vector2).lerp(hill[mini(int(t1) + 1, hill.size() - 1)], t1 - int(t1))
+			b.quad(at.call(i, ring[k]), at.call(i, ring[k + 1]), at.call(i, o1), at.call(i, o0), CONCRETE.darkened(0.12))
+	b.commit(_parent, SurfaceArt.solid(), true)
+	lamps.commit(_parent, MeshBatch.paint(true))
+	var sign_at := c.place(span[0] - 0.5, 0.0)
+	_text(sign_at.translated_local(Vector3(0, 8.0, 0)), title, 0.011, Color("26323c"))
 
 
 ## 격자 칸의 땅 높이.
@@ -263,7 +314,9 @@ func _commit_plants() -> void:
 		var rich: bool = SaveData.settings["rich"]
 		var near := TREE_DETAIL if rich else TREE_DETAIL * 0.5
 		_stand(many).visibility_range_end = near
-		_stand(simple).visibility_range_begin = near
+		var distant := _stand(simple)
+		distant.visibility_range_begin = near
+		distant.visibility_range_end = _tree_range
 		if not rich:
 			continue
 		var shade := _stand(simple)
@@ -375,23 +428,45 @@ func _shoulders() -> void:
 			var m1 := c.edge(i + 1, side * c.wall_offset) + drop
 			var o0 := c.edge(i, side * outer) + drop * 2.0
 			var o1 := c.edge(i + 1, side * outer) + drop * 2.0
-			var tint := Color("d8cfb4") if salty else (_earth if (i / 2) % 2 else _earth.lightened(0.05))
-			b.quad(a0, a1, m1, m0, tint)
-			b.quad(m0, m1, o1, o0, _grass if not salty else Color("cdb680"))
+			if _paved:
+				_pave(i, a0, a1, m1, m0)
+			else:
+				b.quad(a0, a1, m1, m0, Color("d8cfb4") if salty else (_earth if (i / 2) % 2 else _earth.lightened(0.05)))
+			b.quad(m0, m1, o1, o0, _strip(i * c.spacing) if not salty else Color("cdb680"))
 			b.quad(o0, o1, o1 + Vector3.DOWN * 2.0, o0 + Vector3.DOWN * 2.0, _earth.darkened(0.15))
 			faces.append_array([a0, a1, m1, a0, m1, m0, m0, m1, o1, m0, o1, o0])
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(faces)
-	WorldBuilder._body(_parent, "mud", shape)
+	WorldBuilder._body(_parent, "asphalt" if _paved else "mud", shape)
+
+
+## 도로 무늬에서 차선이 없는 자리를 써서 갓길을 덮는다. a-b는 길 쪽, d-c는 벽 쪽이다.
+func _pave(i: int, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	var batch := _batch(_paving, i * _course.spacing)
+	var first := batch.verts.size()
+	batch.quad(a, b, c, d, Color.WHITE)
+	var v0 := i * _course.spacing / 12.0
+	var v1 := (i + 1) * _course.spacing / 12.0
+	var uv := [Vector2(0.10, v0), Vector2(0.10, v1), Vector2(0.35, v1), Vector2(0.10, v0), Vector2(0.35, v1), Vector2(0.35, v0)]
+	for k in 6:
+		batch.uvs[first + k] = uv[k]
+
+
+## 벽 바로 바깥 띠의 색.
+func _strip(_at: float) -> Color:
+	return _grass
 
 
 ## 눈에 보이는 가드레일. 충돌은 WorldBuilder의 벽이 맡는다.
 func _barriers() -> void:
 	var c := _course
-	for i in c.span_count():
+	var i := 0
+	while i < c.span_count():
 		var b := _batch(_solid, i * c.spacing)
 		var k := c.curvature[i]
+		# 곧은 길에서는 블록 하나를 통째로 그린다.
+		var long := 4 if i % 4 == 0 and i + 4 <= c.span_count() and range(i, i + 4).all(func(n: int) -> bool: return absf(c.curvature[n]) < 0.0002) else 1
 		for side: float in [-1.0, 1.0]:
 			var outside := k * side < -1.0 / 105.0
 			var color := CONCRETE if (i / 4) % 2 else CONCRETE.darkened(0.06)
@@ -411,11 +486,12 @@ func _barriers() -> void:
 					tone = color.lightened(0.12)
 				elif k_part == 6:
 					tone = color.darkened(0.2)
-				b.quad(c.edge(i, side * (c.wall_offset + p.x)) + Vector3.UP * p.y, c.edge(i + 1, side * (c.wall_offset + p.x)) + Vector3.UP * p.y,
-					c.edge(i + 1, side * (c.wall_offset + q.x)) + Vector3.UP * q.y, c.edge(i, side * (c.wall_offset + q.x)) + Vector3.UP * q.y, tone)
+				b.quad(c.edge(i, side * (c.wall_offset + p.x)) + Vector3.UP * p.y, c.edge(i + long, side * (c.wall_offset + p.x)) + Vector3.UP * p.y,
+					c.edge(i + long, side * (c.wall_offset + q.x)) + Vector3.UP * q.y, c.edge(i, side * (c.wall_offset + q.x)) + Vector3.UP * q.y, tone)
 			if i % 4 == 0:  # 블록 이음매
 				var seam := c.place(i * c.spacing, side * (c.wall_offset + 0.13))
 				b.box(seam.translated_local(Vector3(0, height * 0.5, 0)), Vector3(0.10, height - 0.06, 0.035), Color("4a4a46"))
+		i += long
 
 
 func _far_from_road(p: Vector3, limit: float) -> bool:
@@ -446,8 +522,9 @@ func _chevron(b: MeshBatch, at: Transform3D, turn: int) -> void:
 func _gates() -> void:
 	var c := _course
 	_gate(c.start_distance + 16.0, c.title, _banner)
-	for s in c.checkpoints:
-		_gate(s, "체크포인트", Color("e9a820"))
+	if _checkpoints:
+		for s in c.checkpoints:
+			_gate(s, "체크포인트", Color("e9a820"))
 	_gate(c.finish, "결승", RED)
 
 
@@ -521,14 +598,30 @@ func _beside(distance: float, offset: float, turn := 0.0) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, facing + turn), Vector3(xf.origin.x, y, xf.origin.z))
 
 
-## 국내 도로처럼 초록 바탕에 흰 글씨인 길 안내판. 지명은 모두 지어낸 것이다.
+## 국내 도로처럼 초록 바탕에 흰 글씨인 길 안내판. 남은 거리는 실제 지도와 상관없다.
 func _road_sign(distance: float, text: String, color := Color("14734e")) -> void:
+	# 긴 이름은 띄어 쓴 자리에서 두 줄로 나누고, 그래도 넘치면 글자를 줄인다.
+	if _text_width(text) > 6.2 and " " in text and not "\n" in text:
+		var cut := text.rfind(" ")
+		text = text.left(cut) + "\n" + text.substr(cut + 1)
+	_signs.append(distance)
 	var b := _batch(_solid, distance)
 	var at := _course.place(distance, -_course.wall_offset - 3.2)
 	b.box(at.translated_local(Vector3(0, 2.2, 0)), Vector3(0.18, 4.6, 0.18), CONCRETE)
 	b.box(at.translated_local(Vector3(0, 4.4, 0.05)), Vector3(5.2, 2.3, 0.1), Color("e2e2dc"))
 	b.box(at.translated_local(Vector3(0, 4.4, 0.08)), Vector3(5.0, 2.1, 0.1), color)
-	_text(at.translated_local(Vector3(0, 4.4, 0.16)), text, 0.0058)
+	_text(at.translated_local(Vector3(0, 4.4, 0.16)), text, 0.0058 * minf(1.0, 6.2 / _text_width(text)))
+
+
+## 가장 긴 줄의 너비. 한글 한 자가 1이다.
+func _text_width(text: String) -> float:
+	var widest := 0.0
+	for line in text.split("\n"):
+		var width := 0.0
+		for i in line.length():
+			width += 1.0 if line.unicode_at(i) > 0x1100 else 0.5
+		widest = maxf(widest, width)
+	return widest
 
 
 func _cloth(distance: float, text: String, color: Color) -> void:
@@ -542,7 +635,7 @@ func _cloth(distance: float, text: String, color: Color) -> void:
 	_text(at.translated_local(Vector3(0, 2.66, 0.06)), text, 0.0058, color)
 
 
-func _text(at: Transform3D, text: String, pixel: float, color := Color.WHITE) -> void:
+func _text(at: Transform3D, text: String, pixel: float, color := Color.WHITE) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = 128
@@ -552,6 +645,7 @@ func _text(at: Transform3D, text: String, pixel: float, color := Color.WHITE) ->
 	label.visibility_range_end = 260.0
 	label.transform = at
 	_parent.add_child(label)
+	return label
 
 
 func _shuffled(list: Array) -> Array:

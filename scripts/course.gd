@@ -4,6 +4,8 @@ extends RefCounted
 ## closed면 순환 코스, 아니면 출발점에서 결승선까지 한 번 달리는 코스다.
 
 const STEP := 2.0
+## 가까운 점을 빨리 찾으려고 점을 나누어 담는 바둑판 한 칸의 크기.
+const TILE := 64.0
 
 var id := ""
 var title := ""
@@ -22,6 +24,8 @@ var start_distance := 0.0
 var checkpoints: Array[float] = []
 var finish := 0.0
 var dev_splits: Array[float] = []
+
+var _tiles: Dictionary[Vector2i, PackedInt32Array] = {}
 
 
 static func load_file(path: String) -> Course:
@@ -145,13 +149,47 @@ func start_transform() -> Transform3D:
 
 ## 가장 가까운 중심선 번호. hint가 있으면 그 근처만 찾는다.
 func nearest(pos: Vector3, hint := -1) -> int:
+	if hint < 0:
+		return _nearest_of_all(pos)
 	var best := 0
 	var best_d := INF
-	var candidates: Array = range(size()) if hint < 0 else range(hint - 15, hint + 16)
-	for raw: int in candidates:
+	for raw in range(hint - 15, hint + 16):
 		var i := wrap_index(raw)
 		var d := points[i].distance_squared_to(pos)
 		if d < best_d:
 			best_d = d
 			best = i
 	return best
+
+
+## 둘레 아홉 칸에서 찾고, 한 칸 거리 안에 없으면 듬성듬성 훑은 뒤 그 둘레를 다시 본다.
+func _nearest_of_all(pos: Vector3) -> int:
+	if _tiles.is_empty():
+		for i in size():
+			var tile := _tile(points[i])
+			if not _tiles.has(tile):
+				_tiles[tile] = PackedInt32Array()
+			_tiles[tile].append(i)
+	var best := -1
+	var best_d := TILE * TILE
+	var here := _tile(pos)
+	for x in range(here.x - 1, here.x + 2):
+		for z in range(here.y - 1, here.y + 2):
+			for i in _tiles.get(Vector2i(x, z), PackedInt32Array()):
+				var d := points[i].distance_squared_to(pos)
+				if d < best_d:
+					best_d = d
+					best = i
+	if best >= 0:
+		return best
+	best_d = INF
+	for i in range(0, size(), 12):
+		var d := points[i].distance_squared_to(pos)
+		if d < best_d:
+			best_d = d
+			best = i
+	return nearest(pos, best)
+
+
+static func _tile(pos: Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x / TILE), floori(pos.z / TILE))
