@@ -1,0 +1,14 @@
+{
+  "name": "dolbi-rally-opening",
+  "private": true,
+  "type": "module",
+  "description": "돌비 랠리 오프닝: 랠리카가 밤거리를 달리는 장면",
+  "scripts": {
+    "test": "node --test",
+    "video": "node render.mjs",
+    "watch": "node render.mjs --watch"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  }
+}

@@ -99,6 +99,7 @@
 - `scripts/surface_art.gd` 노면·땅·물 재질. 무늬는 `assets/textures/`에 있고 `tools/bake_textures.gd`가 만든다. 외부 에셋을 쓰지 않는다.
 - `tools/showroom.gd` 다섯 차를 앞·뒤·옆에서 찍는다. `tools/profile.gd`는 요소를 하나씩 끄며 프레임 시간을 잰다.
 - `scripts/dev/autopilot.gd` 시험용 자동 운전
+- `opening/` 랠리카가 밤거리를 달리는 20초짜리 오프닝 영상. 게임과 따로 three.js로 그린다. 쓰는 법은 [opening/README.md](opening/README.md)
 - 주행 기록은 같은 사용자 폴더의 `laps.csv`에 쌓인다. 칸 뜻은 `scripts/run_log.gd`, 묶는 일은 `scripts/playtest.gd`
 
 ## 화면 확인용 인자
