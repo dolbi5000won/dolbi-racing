@@ -22,7 +22,11 @@ Node 22 이상, ffmpeg, Chrome이나 Edge가 있어야 한다. 처음 한 번만
 `--samples`는 한 장을 몇 번 나눠 그려 섞을지다. 늘리면 움직임 번짐과 젖은 길의 반사가 고와지고 그만큼 느려진다.
 `--from`과 `--to`(초), `--fps`, `--crf`(작을수록 화질이 좋고 파일이 크다)도 바꿀 수 있다.
 
-Godot은 `.ogv` 영상만 바로 튼다. 게임에 넣으려면 `ffmpeg -i out/opening.mp4 -q:v 9 opening.ogv`로 바꾼다.
+Godot은 `.ogv` 영상만 바로 튼다. 게임에 넣으려면 아래처럼 바꾼다. 색 기준(bt601)을 함께 바꾸지 않으면 게임에서 빨강과 초록이 틀어진다.
+
+```sh
+ffmpeg -i out/opening.mp4 -vf scale=in_color_matrix=bt709:out_color_matrix=bt601 -q:v 8 -g:v 30 opening.ogv
+```
 
 ## 파일
 
