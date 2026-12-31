@@ -171,7 +171,8 @@ class Hull:
 		return -INF
 
 
-## 차체 색과 포인트 색을 입힌 재질. 하늘이 비치는 광택과 아래쪽 흙먼지는 흉내만 낸다.
+## 차체 색과 포인트 색을 입힌 재질. 도장 위의 투명한 막(클리어코트), 금속, 유리가 저마다 다르게 되비춘다.
+## 비치는 것은 Surround가 찍은 둘레 풍경이고, 그것이 없으면(그래픽 보통, 운전석) 하늘과 가게를 흉내 낸다.
 static func paint_job(main: Color, accent: Color) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
@@ -181,8 +182,54 @@ uniform vec3 main_color : source_color;
 uniform vec3 accent_color : source_color;
 global uniform vec3 mood;
 global uniform float night;
-varying vec3 local;
+global uniform float street;
+" + Surround.CODE + "varying vec3 local;
 void vertex() { local = VERTEX; }
+float rnd(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+// 네온 밤거리에서 way 쪽에 비칠 것. 12m 앞에 가게와 간판이 줄지어 있다고 치면 달릴 때 차체를 훑고 지나간다.
+// 가게가 없는 길에서는 가로등만 지나간다.
+vec3 shops(vec3 at, vec3 way) {
+	float busy = clamp(street * 2.5 - 1.5, 0.0, 1.0);
+	float flat_way = max(length(way.xz), 0.08);
+	vec2 hit = at.xz + way.xz / flat_way * 12.0;
+	float high = at.y + way.y / flat_way * 12.0;
+	vec2 cell = floor(hit / 3.1);
+	vec2 q = abs(fract(hit / 3.1) - 0.5);
+	float r = rnd(cell), pane = smoothstep(0.48, 0.38, max(q.x, q.y));
+	vec3 hue = mix(vec3(1.0), 0.5 + 0.5 * cos(6.2831 * (r * 5.0 + vec3(0.0, 0.33, 0.67))), 0.75);
+	vec3 c = mix(vec3(0.17, 0.13, 0.13), vec3(0.06, 0.05, 0.08), smoothstep(3.0, 15.0, high)) * mix(0.7, 1.0, busy);
+	c += busy * vec3(1.0, 0.86, 0.68) * 0.85 * pane * step(0.25, r) * smoothstep(0.0, 0.4, high) * smoothstep(3.1, 2.8, high);
+	c += busy * hue * pane * smoothstep(3.1, 3.4, high) * smoothstep(4.5, 4.1, high);
+	c += busy * hue * 0.8 * pane * step(0.55, fract(r * 13.0)) * smoothstep(4.6, 5.0, high) * smoothstep(11.0, 8.0, high);
+	vec2 up = (at.xz + way.xz / max(way.y, 0.12) * 7.0) / 9.0;  // 가로등
+	c += vec3(1.0, 0.72, 0.42) * smoothstep(0.42, 0.0, length(fract(up) - 0.5)) * step(0.5, rnd(floor(up) + 7.0)) * smoothstep(0.12, 0.4, way.y);
+	return mix(vec3(0.13, 0.10, 0.10) * mix(0.7, 1.0, busy) + busy * hue * 0.12, c, smoothstep(-0.5, 0.1, high));
+}
+// 뒤를 보는 거울에 비친 밤거리. 차 방향으로 곧은 길이 나 있고 양옆에 가게가 늘어서 있다고 친다. way는 차에서 본 방향이다.
+vec3 behind(vec3 way, float gone) {
+	float wall = (way.x > 0.0 ? 12.4 : 16.0) / max(abs(way.x), 0.001);
+	float road = way.y < 0.0 ? 1.1 / -way.y : 10000.0;
+	vec2 at = vec2(way.z * wall + gone, 1.1 + way.y * wall);
+	float r = rnd(vec2(floor(at.x / 4.2), step(0.0, way.x))), x = abs(fract(at.x / 4.2) - 0.5);
+	float fine = 1.0 - smoothstep(0.10, 0.45, abs(way.z) * wall * length(fwidth(way)) / 4.2 / max(abs(way.x), 0.02));  // 멀어서 자글거릴 곳은 고르게 뭉갠다
+	vec3 hue = mix(vec3(1.0), 0.5 + 0.5 * cos(6.2831 * (r * 5.0 + vec3(0.0, 0.33, 0.67))), 0.8);
+	vec3 shop = vec3(1.0, 0.84, 0.64) * 0.75 * step(x, 0.43) * step(0.25, r) * (0.75 + 0.25 * fract(r * 17.0));
+	vec3 board = hue * 0.9 * step(x, 0.45) * step(0.12, fract(r * 23.0));
+	vec3 above = hue * 0.9 * step(x, 0.10) * step(at.y, 6.0 + 4.0 * fract(r * 11.0)) + vec3(0.42, 0.38, 0.32) * step(0.62, fract(r * 31.0 + floor(at.y / 3.4) * 0.37)) * step(abs(x - 0.28), 0.12) * step(fract(at.y / 3.4), 0.55);
+	shop = mix(vec3(0.42, 0.34, 0.27), shop, fine);
+	board = mix(vec3(0.40, 0.33, 0.34), board, fine);
+	above = mix(vec3(0.13, 0.11, 0.12), above, fine);
+	vec3 c = vec3(0.10, 0.08, 0.08) + shop * step(at.y, 2.9) + board * step(3.1, at.y) * step(at.y, 4.0) + above * step(4.8, at.y);
+	c = mix(c, vec3(0.10, 0.08, 0.12), step(12.0 + 5.0 * fract(r * 7.0) * fine, at.y));
+	float busy = clamp(street * 2.5 - 1.5, 0.0, 1.0);
+	c = mix(mix(vec3(0.17, 0.14, 0.20), vec3(0.05, 0.05, 0.10), smoothstep(0.0, 0.35, way.y)), c, busy);  // 가게가 없으면 하늘이 보인다
+	if (road < wall) c = vec3(0.15, 0.12, 0.11) + mix(vec3(0.05, 0.04, 0.03), mix(vec3(0.6, 0.5, 0.45), hue, fine) * 0.30, busy) * smoothstep(0.25, 0.9, road / wall);
+	return mix(vec3(0.20, 0.16, 0.18), c, exp(-min(wall, road) * 0.010));
+}
 void fragment() {
 	vec3 base = COLOR.rgb;
 	int slot = int(UV.y + 0.5);
@@ -195,18 +242,44 @@ void fragment() {
 		dust = smoothstep(0.04, -0.34, local.y + n * 0.05) * 0.6;
 		base = mix(base, vec3(0.36, 0.24, 0.13), dust);
 	}
-	vec3 mirror = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+	// 도장 면의 잔물결(귤껍질 무늬)과 펄 알갱이. 멀면 화소보다 잘아지므로 없앤다.
+	float close = (kind == 1) ? smoothstep(9.0, 3.0, length(VERTEX)) : 0.0;
+	vec3 peel = vec3(sin(local.y * 61.0 + sin(local.z * 47.0) * 2.0), sin(local.z * 53.0 + sin(local.x * 59.0) * 2.0), sin(local.x * 67.0 + sin(local.y * 43.0) * 2.0));
+	vec3 coat = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(peel, 0.0)).xyz * 0.006 * close);
+	vec3 mirror = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, coat), 0.0)).xyz;
 	vec3 sky = mix(vec3(0.72, 0.84, 0.92), vec3(0.10, 0.32, 0.70), smoothstep(0.0, 0.75, mirror.y));
 	vec3 around = mix(vec3(0.20, 0.17, 0.12), sky, smoothstep(-0.10, 0.07, mirror.y));
 	around *= mood;
+	if (street > 0.5) around = shops((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, mirror);
+	vec3 place = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	bool real = near_on > 0.5 && kind != 0 && kind < 5;
+	if (real) around = surround(place, mirror);
 	float facing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	float shine = (kind == 1 || kind == 4) ? mix(0.05, 0.45, facing) : (kind == 2 ? mix(0.16, 0.75, facing) : (kind == 3 ? 0.55 : 0.0));
+	if (street > 0.5) shine = min(shine * 1.7 + (kind == 1 ? 0.06 : (kind == 2 ? 0.16 : 0.0)), 0.8);
+	if (real) {
+		facing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		shine = kind == 2 ? (slot == 3 ? 0.12 : mix(0.30, 0.92, facing)) : (kind == 1 ? mix(0.13, 0.70, facing) : 0.75);
+		if (kind == 1) base *= 0.92;
+	}
 	shine *= 1.0 - dust;
 	ALBEDO = base * (1.0 - shine * 0.6);
-	if (kind == 3) around *= base * 1.3;
+	if (real && kind > 2) around *= base * 1.25;  // 금속은 제 빛깔로 물들여 비춘다
+	else if (kind == 3) around = (street > 0.5 ? mix(vec3(0.24, 0.20, 0.20), around, 0.12) : around) * base * 1.3;
 	EMISSION = around * shine + (slot == 3 ? base * mix(0.45, kind == 2 ? 1.7 : 0.9, night) : vec3(0.0));
 	ROUGHNESS = (kind == 0 || kind == 5) ? 0.95 : 0.28;
 	SPECULAR = (kind == 0 || kind == 5) ? 0.1 : 0.5;
+	if (kind == 1) {
+		METALLIC = 0.18 * (1.0 - dust);
+		ROUGHNESS = mix(0.42, 0.9, dust);
+		CLEARCOAT = 1.0 - dust;
+		CLEARCOAT_ROUGHNESS = 0.12;
+	} else if (kind == 3 || kind == 4) {
+		METALLIC = 0.85;
+		ROUGHNESS = kind == 3 ? 0.22 : 0.34;
+	} else if (kind == 2) {
+		ROUGHNESS = 0.08;
+	}
 	if (kind == 5) {  // 지붕 그늘 속이라 창으로 들어온 빛을 흉내 낸다. 위와 앞을 보는 면이 밝다.
 		vec3 way = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 		ALBEDO = base * 0.3;  // 창틀 틈으로 샌 햇빛이 번쩍이지 않게 한다
@@ -218,7 +291,7 @@ void fragment() {
 		vec3 view = mirror.y > ridge ? sky : mix(vec3(0.30, 0.46, 0.34), vec3(0.52, 0.66, 0.66), smoothstep(0.0, ridge, mirror.y));
 		if (mirror.y < 0.0) view = mix(vec3(0.46, 0.50, 0.36), vec3(0.33, 0.33, 0.35), smoothstep(0.0, -0.09, mirror.y));
 		ALBEDO = vec3(0.0);
-		EMISSION = view * 0.85 * mood;
+		EMISSION = street > 0.5 ? behind(normalize(transpose(mat3(MODEL_MATRIX)) * mirror), dot(MODEL_MATRIX[3].xyz, MODEL_MATRIX[2].xyz)) : view * 0.85 * mood;
 		SPECULAR = 0.0;
 	}
 }"
@@ -226,6 +299,7 @@ void fragment() {
 	m.shader = _shader
 	m.set_shader_parameter("main_color", main)
 	m.set_shader_parameter("accent_color", accent)
+	Surround.feed(m)
 	return m
 
 
@@ -240,6 +314,8 @@ static func build_static(main: Color, accent: Color, style := "hatch", paint: Ma
 	_stand(holder, whole_mesh(style, Detail.FULL), job).visibility_range_end = FAR_FROM
 	_stand(holder, simple, job).visibility_range_begin = FAR_FROM
 	_stand(holder, simple, job).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if Daylight.neon and paint == null:
+		holder.add_child(StreetArt.car_glow())
 	return holder
 
 
@@ -247,6 +323,7 @@ static func _stand(holder: Node3D, mesh: Mesh, job: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = job
+	node.layers |= StreetMirror.SEEN | StreetMirror.LAMPLIT
 	node.position.y = -GROUND_Y
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(node)

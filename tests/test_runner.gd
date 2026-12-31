@@ -14,8 +14,8 @@ func _ready() -> void:
 	SaveData.enabled = false
 	Tuning.load_all(false)
 	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
-		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky}
-	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0}
+		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky, "opening": _suite_opening, "neon": _suite_neon, "night": _suite_city_night, "gate": _suite_gate, "film": _suite_film}
+	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0, "neon": 80.0}
 	for i in Session.COURSES.size():
 		var id: String = Session.COURSES[i]["id"]
 		suites["race_" + id] = _suite_race.bind(i, targets[id])
@@ -120,6 +120,76 @@ func _start(game: Node3D, mode: Session.Mode, course: int, car := "chadol", manu
 	game.start_session(session)
 
 
+## 게임을 켜면 뜨는 시작 화면. 키보드, 마우스, 패드의 아무 단추로나 메뉴로 넘어간다.
+func _suite_opening() -> void:
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_A
+	var ways := {"Enter": enter, "마우스": click, "패드": pad}
+	for way: String in ways:
+		var game: Node3D = load("res://scenes/main.tscn").instantiate()
+		add_child(game)
+		await _run(0.5)
+		var opening: Opening = game._opening
+		_check("시작 화면(%s): 영상 위에 제목이 뜸" % way, opening.movie.is_playing() and opening.movie.stream_position > 0.0 and opening.title.text == "돌비 랠리")
+		_check("시작 화면(%s): 뒤에 가린 3D는 그리지 않음" % way, get_viewport().disable_3d)
+		if way == "Enter":
+			await _test_opening_ignores(opening)
+		var press: InputEvent = ways[way]
+		press.pressed = true
+		Input.parse_input_event(press)
+		await _run(0.1)
+		press = press.duplicate()
+		press.pressed = false
+		Input.parse_input_event(press)
+		await _run(1.2)
+		_check("시작 화면(%s): 메뉴로 넘어감" % way, not is_instance_valid(opening) and game._menu.visible and not get_viewport().disable_3d)
+		_check("시작 화면(%s): 누른 단추가 메뉴까지 고르지 않음" % way, game._menu._title.text == "돌비 랠리" and _titles(game).begins_with("챔피언십"), game._menu._title.text)
+		if way == "Enter":
+			game.open_menu()
+			await _run(0.1)
+			_check("시작 화면: 메뉴로 돌아올 때는 다시 뜨지 않음", not is_instance_valid(game._opening) and game._menu.visible)
+		game.free()
+
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	_start(game, Session.Mode.PRACTICE, 0)
+	await _run(0.2)
+	_check("시작 화면: 경기가 시작되면 사라짐", not is_instance_valid(game._opening) and game._race != null and not get_viewport().disable_3d)
+	game.free()
+
+
+## 다른 창으로 가거나 소리를 키우려고 누른 키, 마우스를 움직이거나 굴린 것은 시작으로 치지 않는다.
+func _test_opening_ignores(opening: Opening) -> void:
+	var events: Array[InputEvent] = [InputEventMouseMotion.new()]
+	for code: Key in [KEY_ALT, KEY_META, KEY_SHIFT, KEY_VOLUMEUP, KEY_PRINT]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		events.append(key)
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.alt_pressed = true
+	tab.pressed = true
+	events.append(tab)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	events.append(wheel)
+	for event in events:
+		Input.parse_input_event(event)
+	await _run(1.0)
+	_check("시작 화면: 창을 바꾸거나 소리를 키우는 키로는 넘어가지 않음", is_instance_valid(opening) and opening.movie.is_playing())
+	for event in events:
+		if event is InputEventKey:
+			event.pressed = false
+			Input.parse_input_event(event)
+
+
 ## 메뉴에서 시작해 모든 코스를 거쳐 최종 결과까지. 주행은 관문을 바로 통과시켜 건너뛴다.
 func _suite_flow() -> void:
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
@@ -133,8 +203,8 @@ func _suite_flow() -> void:
 	await _run(0.2)
 	_check("챔피언십: 고른 차와 변속으로 1코스 출발", game._race.course.id == "coast" and Tuning.selected == "nalchi"
 		and game._car.manual and game._race.position == 15)
-	var places: Array[int] = [9, 7, 5, 4, 2]
-	for i in 5:
+	var places: Array[int] = [9, 7, 5, 4, 3, 2]
+	for i in places.size():
 		while game._race.phase == Race.Phase.COUNTDOWN:
 			await get_tree().physics_frame
 		var expected: int = 15 if i == 0 else places[i - 1]
@@ -145,11 +215,11 @@ func _suite_flow() -> void:
 		await _run(Session.COURSES.size() * 0.5 + 0.2)
 		_check("챔피언십: %d코스 결과 화면" % (i + 1), game._menu.visible, _titles(game))
 		_check("챔피언십: %d코스 구간 기록이 화면에 다 들어감" % (i + 1), _overflow(game) == "", _overflow(game))
-		if i < 4:
+		if i < places.size() - 1:
 			_press(game, "다음 코스: " + Session.COURSES[i + 1]["name"])
 			await _run(0.1)
 	_press(game, "최종 결과")
-	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("탄광 산길") and SaveData.championship["place"] == 2)
+	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("네온 밤거리") and SaveData.championship["place"] == 2)
 	_check("챔피언십: 구간이 많은 길이 있어도 결과가 화면에 다 들어감", _overflow(game) == "", _overflow(game))
 	_press(game, "메뉴로")
 	await _run(0.1)
@@ -260,6 +330,114 @@ func _test_landmarks(c: Course, label: String) -> void:
 	_check("%s 랜드마크: 도로를 침범하지 않음" % label, closest > c.wall_offset + 3.0, "가장자리에서 길 가운데까지 %.0fm" % closest)
 	if c.id == "hangang":
 		_check("%s 랜드마크: 국회의사당·이순신·동대문·DDP·강남역·테헤란로가 언제나 있음" % label, not true in missing.values(), str(missing))
+
+
+## 숭례문: 달리면서도 한눈에 들어올 만큼 크되, 빈터를 넘거나 둘레 건물보다 우뚝 솟지 않는다.
+func _suite_gate() -> void:
+	var title: String = KoreaLandmarks.roadside()[0][0]
+	var b := MeshBatch.new()
+	(KoreaLandmarks.roadside()[0][1] as Callable).call(b, Transform3D.IDENTITY)
+	var reach := 0.0
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for p in b.verts:
+		reach = maxf(reach, Vector2(p.x, p.z).length())
+		low = low.min(p)
+		high = high.max(p)
+	_check("숭례문: 길가의 빈터(반지름 18m)를 넘지 않는 가장 큰 크기", reach > 17.0 and reach <= 18.0, "반지름 %.1fm, 폭 %.1fm, 높이 %.1fm" % [reach, high.x - low.x, high.y])
+	var through := func(x: float, y: float) -> bool:  # 앞에서 뒤로 곧게 지나가지는지
+		for i in range(0, b.verts.size(), 3):
+			if Geometry3D.ray_intersects_triangle(Vector3(x, y, 40.0), Vector3.FORWARD, b.verts[i], b.verts[i + 1], b.verts[i + 2]) != null:
+				return false
+		return true
+	_check("숭례문: 가운데 문으로 건너편이 보임", through.call(0.0, 1.7) and through.call(1.5, 1.7) and not through.call(9.0, 1.7) and not through.call(0.0, 9.0))
+	for course: Dictionary in Session.COURSES:
+		var c := Course.load_file(course["path"])
+		var seen := {}
+		var small := []
+		var wide := []
+		var alien := []
+		var hidden := []
+		for luck in 8:
+			if seen.size() == (3 if c.id == "hangang" else 1):
+				break
+			var root := Node3D.new()
+			add_child(root)
+			var s := CourseScenery.create(root, c, luck)
+			var i: int = s.placed.map(func(o: Array) -> String: return o[0]).find(title)
+			if i >= 0 and not seen.has(s.placed[i][1]):
+				var spot: float = s.placed[i][1]
+				var foot: Vector3 = s.footprints()[i][0]
+				var top := 0.0
+				var around := {}  # 16m 칸마다 둘레 건물의 높이
+				for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+					var middle := node.transform * node.get_aabb().get_center()
+					if c.id == "hangang" and Vector2(middle.x - foot.x, middle.z - foot.z).length() < 1.5:
+						for p in node.mesh.get_faces():
+							if Vector2(p.x - foot.x, p.z - foot.z).length() > float(s.footprints()[i][1]):
+								wide.append([spot, p])
+								break
+					for p in node.mesh.get_faces():
+						p = node.transform * p
+						var d := Vector2(p.x - foot.x, p.z - foot.z).length()
+						if d < 8.0:
+							top = maxf(top, p.y - foot.y)
+						elif d > 30.0 and d < 140.0 and p.y - foot.y > 6.0:
+							var key := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
+							around[key] = maxf(around.get(key, 0.0), p.y - foot.y)
+				seen[spot] = "%.1fm" % top
+				if top < (32.0 if c.id == "hangang" else 23.0):
+					small.append(spot)
+				if c.id == "hangang" and around.values().filter(func(h: float) -> bool: return h > top).size() * 4 < around.size():
+					alien.append(spot)
+				for key: Array in (s._plants if c.id == "hangang" else {}):
+					for tree: Array in s._plants[key]:
+						var trunk: Vector3 = tree[0].origin
+						for back: float in [20.0, 45.0, 70.0]:
+							var eye := c.place(spot - back, -1.8).origin
+							var to := Vector2(foot.x - eye.x, foot.z - eye.z)
+							var by := Vector2(trunk.x - eye.x, trunk.z - eye.z)
+							if key[0] == "maple" and by.dot(to) > 0.0 and by.length() < to.length() and absf(by.cross(to.normalized())) < 4.0:
+								hidden.append([spot, back, trunk])
+			root.free()
+		_check("숭례문 %s: 크게 보임" % c.id, not seen.is_empty() and small.is_empty(), str(seen))
+		if c.id == "hangang":
+			_check("숭례문 한강: 세 자리 모두 빈터 안에 들어감", seen.size() == 3 and wide.is_empty(), str(wide))
+			_check("숭례문 한강: 둘레 건물의 4분의 1 넘게는 숭례문보다 높음", alien.is_empty(), str(alien))
+			_check("숭례문 한강: 달려오면서 볼 때 문과 현판을 가리는 나무가 없음", hidden.is_empty(), str(hidden))
+			_test_gate_yard(c, title)
+
+
+## 밤에는 길가에 돌을 깐다. 커진 숭례문이 그 위에 통째로 서 있어야 한다.
+func _test_gate_yard(c: Course, title: String) -> void:
+	Daylight.choose("night")
+	var spots := {}
+	var bare := []
+	for luck: int in [0, 1, 3]:  # 세 자리에 한 번씩 서는 판
+		var root := Node3D.new()
+		add_child(root)
+		var s := CourseScenery.create(root, c, luck)
+		for site in s._sites.filter(func(o: RefCounted) -> bool: return o.title == title):
+			spots[site.distance] = true
+			var under := {}
+			for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				if not node.is_in_group("street_floor") or not (node.transform * node.get_aabb()).grow(1.0).intersects(AABB(site.at.origin, Vector3.ZERO).grow(24.0)):
+					continue
+				var faces := node.mesh.get_faces()
+				for i in range(0, faces.size(), 3):
+					var a := node.transform * faces[i]
+					var b := node.transform * faces[i + 1]
+					var d := node.transform * faces[i + 2]
+					for x: float in [-22.0, -11.0, 0.0, 11.0, 22.0]:
+						for z: float in [-9.4, 0.0, 9.4]:
+							var hit: Variant = Geometry3D.ray_intersects_triangle(site.at * Vector3(x, 0.9, z), Vector3.DOWN, a, b, d)  # 길 쪽은 0.6m쯤 비스듬히 올라온다
+							if hit != null and hit.y >= site.at.origin.y - 0.05:
+								under[Vector2(x, z)] = true
+			if under.size() < 15:
+				bare.append([site.distance, "%d/15" % under.size()])
+		root.free()
+	Daylight.choose("day")
+	_check("숭례문 한강: 밤에 깐 돌바닥 위에 통째로 서 있음", spots.size() == 3 and bare.is_empty(), "%s %s" % [spots.keys(), bare])
 
 
 ## 갓길 바닥도 풍경이 만들므로 풍경까지 세워야 실제 게임과 같다.
@@ -809,8 +987,394 @@ func _suite_sky() -> void:
 	game.free()
 
 
+## 화면 처리: 하늘마다 색보정과 번짐이 걸리고, 비칠 풍경은 색보정 없이 찍으며, 그래픽 보통에서는 모두 꺼진다.
+func _suite_film() -> void:
+	for id: String in FilmLook.LOOKS:
+		var look: Dictionary = FilmLook.LOOKS[id]
+		var rising := true
+		var last := -1.0
+		for i in 33:
+			var c := FilmLook.grade(Color(i / 32.0, i / 32.0, i / 32.0), look)
+			rising = rising and c.g >= last
+			last = c.g
+		_check("색보정 %s: 검은색과 흰색은 그대로이고 밝기 순서가 뒤집히지 않음" % id, rising and FilmLook.grade(Color.BLACK, look).is_equal_approx(Color.BLACK) and FilmLook.grade(Color.WHITE, look).is_equal_approx(Color.WHITE))
+	_check("색보정: 모든 하늘에 있음", Daylight.NAMES.keys().all(func(id: String) -> bool: return FilmLook.LOOKS.has(id)))
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	await _run(0.1)
+	_check("메뉴 배경: 둘레 풍경이 있음", is_instance_valid(Surround.now))
+	for road: String in ["coal", "neon"]:
+		_start(game, Session.Mode.CHAMPIONSHIP, Session.find(road), "chadol", false, "night")
+		await _run(0.5)
+		var env: Environment = game.get_world_3d().environment
+		_check("%s: 색보정과 번짐이 켜짐" % road, env.adjustment_enabled and env.adjustment_color_correction != null and env.glow_enabled)
+		var around: Surround = game._surround
+		_check("%s: 둘레 풍경은 색보정과 내 차를 빼고 찍음" % road, around == Surround.now and around._eyes.all(func(eye: Camera3D) -> bool:
+			return eye.environment and not eye.environment.adjustment_enabled and not eye.environment.glow_enabled and game._car.find_children("*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return not (m.layers & eye.cull_mask) or m.is_in_group("car_glow"))))
+		if road == "neon":
+			var mirror: StreetMirror = game._world.find_child("StreetMirror", true, false)
+			_check("neon: 젖은 길 거울에는 색보정을 두 번 걸지 않음", not mirror._eye.environment.adjustment_enabled and not mirror._eye.environment.glow_enabled)
+		game._car.linear_velocity = -game._car.global_basis.z * 30.0
+		await _run(0.3)
+		_check("%s: 달리면 움직임 번짐이 보임" % road, game._blur.visible)
+		game._restart()
+		_check("%s: 자리를 옮긴 직후에는 번지지 않음" % road, game._blur._fresh)
+	game._views[false] = ChaseCamera.View.COCKPIT
+	game._show_view()
+	_check("운전석: 겉 차체가 없으니 둘레 풍경을 찍지 않음", not game._surround.working)
+	FilmLook.roomy = false
+	SaveData.settings["rich"] = false
+	FilmLook.refresh()
+	await _run(0.1)
+	_check("그래픽 보통: 번짐이 꺼짐", not game._blur.visible and not game.get_world_3d().environment.glow_enabled)
+	SaveData.settings["rich"] = true
+	FilmLook.roomy = true
+	game.open_menu()
+	await _run(0.1)
+	game.free()
+	_check("끝나면 둘레 풍경도 사라짐", not is_instance_valid(Surround.now))
+
+
+## 네온 밤거리: 언제나 밤이다. 판판한 길 양옆에 가게가 늘어서고, 젖은 길에 거리가 거꾸로 비친다.
+func _suite_neon() -> void:
+	var course := Session.find("neon")
+	_check("네온 밤거리: 여섯째 코스", Session.COURSES.size() == 6 and course == 5 and Session.COURSES[course]["name"] == "네온 밤거리")
+	if Session.COURSES[course]["id"] != "neon":
+		return
+	_test_neon_skies(course)
+	_test_neon_signs()
+	await _test_neon_street(Course.load_file(Session.COURSES[course]["path"]))
+	await _test_neon_game(course)
+
+
+func _test_neon_skies(course: int) -> void:
+	var session := Session.new()
+	var wanted := {"day": ["night"], "night": ["night"], "rain": ["rain_night"], "rain_night": ["rain_night"], "any": ["night", "rain_night"]}
+	var wrong := []
+	for sky: String in wanted:
+		session.course = course
+		session.sky = sky
+		var got := {}
+		for i in 40:
+			got[session.pick_sky()] = true
+		if got.size() != wanted[sky].size() or not got.has_all(wanted[sky]):
+			wrong.append([sky, got.keys()])
+	_check("네온 밤거리: 무엇을 골라도 밤", wrong.is_empty(), str(wrong))
+	session.course = 0
+	session.sky = "day"
+	_check("다른 길은 고른 하늘 그대로", session.pick_sky() == "day")
+
+
+## 간판과 가게 안 그림: 지어낸 상호만 쓰고, 그림 판에서의 자리가 모두 맞아야 한다.
+func _test_neon_signs() -> void:
+	var data := Tuning.read_json("res://config/neon_signs.json")
+	var shops: Array = data.get("shops", [])
+	_check("간판: 가게가 마흔 곳 넘고 게임 이름은 쓰지 않음", shops.size() >= 40 and not str(shops).contains("돌비"), "%d곳" % shops.size())
+	var bad := []
+	for sheet: String in ["signs", "rooms"]:
+		var spots: Dictionary = data.get(sheet, {})
+		for id: String in spots:
+			var r: Array = spots[id]["rect"]
+			var light: Array = spots[id]["light"]
+			if r[0] < 0.0 or r[1] < 0.0 or r[2] > 1.0 or r[3] > 1.0 or r[2] <= r[0] or r[3] <= r[1] or light.size() != 3:
+				bad.append(id)
+		_check("간판: %s 그림과 자리" % sheet, not spots.is_empty() and ResourceLoader.exists("res://assets/textures/neon_%s.png" % sheet), "%d칸" % spots.size())
+	for i in shops.size():
+		for part: String in ["fascia", "blade"]:
+			if not data["signs"].has("%s%d" % [part, i]):
+				bad.append("%s%d" % [part, i])
+		if not data["rooms"].has(shops[i]["room"]):
+			bad.append(shops[i]["room"])
+	_check("간판: 자리가 모두 판 안에 있고 빠진 가게가 없음", bad.is_empty() and not shops.is_empty(), str(bad))
+
+
+func _test_neon_street(c: Course) -> void:
+	_check("네온 밤거리: 처음부터 끝까지 판판한 아스팔트", Array(c.surfaces).all(func(s: String) -> bool: return s == "asphalt") and Array(c.points).all(func(p: Vector3) -> bool: return absf(p.y) < 0.001))
+	Daylight.choose("night")
+	var root := Node3D.new()
+	add_child(root)
+	CourseScenery.create(root, c, 3)
+	var blocking := []
+	var looked := 0
+	var fronts := 0
+	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var faces := node.mesh.get_faces()
+		if node.is_in_group("street_front"):  # 건물 앞면은 광선으로 훑을 수 있게 충돌체로 바꾼다
+			var shape := ConcavePolygonShape3D.new()
+			shape.backface_collision = true
+			shape.set_faces(faces)
+			WorldBuilder._body(root, "asphalt", shape).collision_layer = 1 << 9
+			fronts += 1
+		if node.is_in_group("street_floor"):
+			continue
+		for i in range(0, faces.size(), 31):
+			var p := node.transform * faces[i]
+			if p.y < 0.25 or p.y > 4.6:
+				continue
+			looked += 1
+			var road := c.points[c.nearest(p)]
+			if Vector2(p.x - road.x, p.z - road.z).length() < c.wall_offset - 0.3:
+				blocking.append(p)
+	_check("네온 밤거리: 차가 달리는 자리에 걸리는 것이 없음", looked > 2000 and blocking.is_empty(), "%d점, %s" % [looked, blocking.slice(0, 3)])
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var holes := []
+	for s in range(4, int(c.length) - 4, 3):
+		for side: float in [-1.0, 1.0]:
+			for y: float in [1.2, 2.6, 4.0]:
+				var up := Vector3.UP * y
+				var ray := PhysicsRayQueryParameters3D.create(c.place(s, 0.0).origin + up, c.place(s, side * 60.0).origin + up, 1 << 9)
+				if space.intersect_ray(ray).is_empty():
+					holes.append([s, side, y])
+	_check("네온 밤거리: 길 양옆이 건물로 빈틈없이 막힘", fronts > 0 and holes.is_empty(), "앞면 %d묶음, 빈 곳 %d: %s" % [fronts, holes.size(), holes.slice(0, 4)])
+	root.free()
+	Daylight.choose("day")
+
+
+func _test_neon_game(course: int) -> void:
+	var dry := Tuning.grip("asphalt")
+	var kept: String = SaveData.settings["sky"]
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	_start(game, Session.Mode.CHAMPIONSHIP, course)
+	await _run(0.3)
+	_check("네온 밤거리: 맑은 낮을 골라도 밤이고, 비가 그쳐 미끄럽지 않음", Daylight.sky == "night" and Tuning.grip("asphalt") == dry)
+	var mirror: SubViewport = game._world.find_child("StreetMirror", true, false)
+	_check("젖은 길: 거리를 거꾸로 비추는 거울이 있음", mirror != null)
+	if mirror:
+		await get_tree().process_frame
+		var eye := get_viewport().get_camera_3d()
+		var back := mirror.get_camera_3d()
+		var worst := 0.0
+		for spot: Vector3 in [Vector3(-6, 5, -30), Vector3(8, 3, -14), Vector3(0, 9, -80), Vector3(3, 1, -9)]:
+			var p: Vector3 = game._car.global_transform * spot
+			var seen := eye.unproject_position(Vector3(p.x, -p.y, p.z)) / get_viewport().get_visible_rect().size
+			var shown := back.unproject_position(p) / Vector2(mirror.size)
+			worst = maxf(worst, seen.distance_to(Vector2(shown.x, 1.0 - shown.y)))
+		_check("젖은 길: 비친 것이 물에 비친 자리와 맞음", worst < 0.004, "화면의 %.2f%% 어긋남" % (worst * 100.0))
+		var cars: Array = [game._car] + game._race.rivals.list.map(func(r: Rivals.Rival) -> Node: return r.node)
+		_check("젖은 길: 차 열다섯 대가 모두 비침", cars.size() == 15 and cars.all(func(n: Node) -> bool:
+			return n.find_children("*", "MeshInstance3D", true, false).any(func(m: MeshInstance3D) -> bool: return m.layers & back.cull_mask and m.visible)))
+		var floors := get_tree().get_nodes_in_group("street_floor")
+		_check("젖은 길: 길바닥은 거울에 그리지 않음", not floors.is_empty() and floors.all(func(n: MeshInstance3D) -> bool: return n.layers & back.cull_mask == 0))
+	_start(game, Session.Mode.DRIVE, course, "sodam", false, "rain")
+	await _run(0.3)
+	_check("네온 밤거리: 비를 고르면 비 오는 밤", Daylight.sky == "rain_night" and Tuning.wet)
+	_start(game, Session.Mode.TIME_ATTACK, 0)
+	await _run(0.2)
+	_check("다른 길에는 거울이 없고 낮으로 돌아옴", Daylight.sky == "day" and game._world.find_child("StreetMirror", true, false) == null)
+	game.open_menu()
+	await _run(0.1)
+	_press(game, "드라이브")
+	_press(game, "네온 밤거리")
+	_press(game, "소담")
+	_check("메뉴: 밤거리는 두 가지 밤만 고름", _titles(game) == "비 갠 밤, 비 오는 밤", _titles(game))
+	_press(game, "비 오는 밤")
+	await _run(0.3)
+	_check("메뉴: 고른 밤으로 출발하고, 다른 길에서 쓰던 하늘은 그대로 둠", Daylight.sky == "rain_night" and game._race.course.id == "neon" and SaveData.settings["sky"] == kept)
+	game.free()
+	Daylight.choose("day")
+
+
 func _suite_laps() -> void:
 	await _test_laps()
+
+
+## 한강 도심길의 밤: 길과 벽, 명소 자리는 낮과 같고, 시내에는 가게와 간판이 켜져 젖은 길에 비친다.
+func _suite_city_night() -> void:
+	var course := Session.find("hangang")
+	var c := Course.load_file(Session.COURSES[course]["path"])
+	var lit := {}
+	for sky: String in Daylight.NAMES:
+		Daylight.choose(sky)
+		for scenery: String in ["", "coast", "autumn", "jeju", "coal", "hangang", "neon"]:
+			if Daylight.look(scenery)["energy"] <= 0.0:
+				lit[scenery + " " + sky] = true
+	_check("네온 조명: 한강 도심길과 네온 밤거리의 밤에만", lit.size() == 4 and lit.has_all(["hangang night", "hangang rain_night", "neon night", "neon rain_night"]), str(lit.keys()))
+	var places := {}
+	var bodies := {}
+	var floors := {}
+	var screens: Array[MeshInstance3D] = []  # 낮에 빌딩에 걸린 전광판
+	for sky: String in ["day", "rain", "night", "rain_night"]:
+		Daylight.choose(sky)
+		var root := Node3D.new()
+		add_child(root)
+		WorldBuilder.course(root, c)
+		Daylight.build(root, c.scenery)
+		var s := CourseScenery.create(root, c, 3)
+		places[sky] = str([s.placed, s.stops(), s.roofs])
+		bodies[sky] = _solid_ground(root)
+		floors[sky] = [root.find_child("StreetMirror", true, false) != null, get_tree().get_nodes_in_group("street_floor").size(), get_tree().get_nodes_in_group("street_front").size()]
+		if sky == "day":
+			for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				if node.mesh is QuadMesh and node.mesh.size.x > 10.0:
+					node.get_parent().remove_child(node)
+					screens.append(node)
+		if sky == "night":
+			await _test_night_street(root, c, screens)
+		root.free()
+	for node in screens:
+		node.free()
+	_check("한강의 밤: 명소와 터널 자리는 낮과 같음", places["night"] == places["day"] and places["rain_night"] == places["day"])
+	_check("한강의 밤: 길과 벽의 충돌은 낮과 똑같음", bodies["night"] == bodies["day"] and bodies["rain_night"] == bodies["day"])
+	_check("한강의 밤: 밤에만 젖은 길과 가게가 있음", floors["day"] == [false, 0, 0] and floors["rain"] == [false, 0, 0]
+		and ["night", "rain_night"].all(func(sky: String) -> bool: return floors[sky][0] and floors[sky][1] > 0 and floors[sky][2] > 0), str(floors))
+	Daylight.choose("day")
+	await _test_night_mirror(course, c)
+	Daylight.choose("day")
+
+
+## 차가 부딪히는 것을 모두 더한 값.
+func _solid_ground(root: Node3D) -> int:
+	var parts := []
+	for body: StaticBody3D in root.find_children("*", "StaticBody3D", true, false):
+		for n: CollisionShape3D in body.get_children():
+			var shape := n.shape as ConcavePolygonShape3D
+			parts.append(hash([body.transform, body.collision_layer, body.get_meta("surface", ""), shape.get_faces() if shape else n.shape.get_rid().get_id()]))
+	parts.sort()
+	return hash(parts)
+
+
+func _test_night_street(root: Node3D, c: Course, screens: Array[MeshInstance3D]) -> void:
+	var blocking := []
+	var under := []
+	var looked := 0
+	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var faces := node.mesh.get_faces()
+		for group: Array in [["street_front", 1 << 9], ["street_floor", 1 << 10]]:  # 광선으로 훑을 수 있게 충돌체로 바꾼다
+			if node.is_in_group(group[0]):
+				var shape := ConcavePolygonShape3D.new()
+				shape.backface_collision = true
+				shape.set_faces(faces)
+				WorldBuilder._body(root, "asphalt", shape).collision_layer = group[1]
+		if not faces.is_empty() and node.mesh.surface_get_material(0) == StreetArt.sign_board():
+			var shape := ConcavePolygonShape3D.new()
+			shape.backface_collision = true
+			shape.set_faces(faces)
+			WorldBuilder._body(root, "asphalt", shape).collision_layer = 1 << 11
+		if node.is_in_group("street_floor"):
+			continue
+		if node.layers & StreetMirror.SEEN:
+			for i in range(0, faces.size(), 5):
+				var p := node.transform * faces[i]
+				if p.y < -1.0:
+					var road := c.points[c.nearest(p)]
+					if Vector2(p.x - road.x, p.z - road.z).length() < c.wall_offset:
+						under.append(p)
+		for i in range(0, faces.size(), 31):
+			var p := node.transform * faces[i]
+			if p.y < 0.25 or p.y > 10.0:
+				continue
+			var road := c.points[c.nearest(p)]
+			if Vector2(p.x - road.x, p.z - road.z).length() > 40.0 or p.y - road.y < 0.25 or p.y - road.y > 4.6:
+				continue
+			looked += 1
+			if Vector2(p.x - road.x, p.z - road.z).length() < c.wall_offset - 0.3:
+				blocking.append(p)
+	_check("한강의 밤: 차가 달리는 자리에 걸리는 것이 없음", looked > 2000 and blocking.is_empty(), "%d점, %s" % [looked, blocking.slice(0, 3)])
+	_check("한강의 밤: 길 밑의 교각은 거울을 가리지 않음", under.is_empty(), "%d점, %s" % [under.size(), under.slice(0, 3)])
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var hits := func(from: Vector3, to: Vector3, layer: int) -> Dictionary: return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, layer))
+	var gaps := []
+	var worst := 0.0
+	for s in range(3, int(c.length) - 3, 5):
+		for u: float in [-8.8, -5.0, 0.0, 5.0, 8.8]:
+			var p := c.place(s, u).origin
+			var hit: Dictionary = hits.call(p + Vector3.UP * 2.0, p + Vector3.DOWN, 1 << 10)
+			if hit.is_empty():
+				gaps.append([s, u])
+			else:
+				worst = maxf(worst, absf(hit["position"].y - p.y))
+	_check("한강의 밤: 길바닥에 빈틈이 없고 달리는 높이와 같음", gaps.is_empty() and worst < 0.03, "빈 곳 %d: %s, 높이 차이 %.3fm" % [gaps.size(), gaps.slice(0, 4), worst])
+	var thin := []
+	for row: Array in [[890, 1360, -1], [1745, 2220, -1], [4490, 6380, -1], [4490, 6380, 1], [6410, 8100, -1], [6410, 8100, 1], [9500, 11220, -1], [9500, 11220, 1]]:
+		var closed := 0
+		var total := 0
+		for s in range(row[0], row[1], 5):
+			var up := Vector3.UP * 2.6
+			total += 1
+			closed += int(not hits.call(c.place(s, 0.0).origin + up, c.place(s, row[2] * 30.0).origin + up, 1 << 9).is_empty())
+		if closed < total * 0.66:
+			thin.append([row, "%d%%" % (closed * 100 / total)])
+	_check("한강의 밤: 시내 구간의 양옆은 가게로 이어짐", thin.is_empty(), str(thin))
+	var hidden := range(140, 4200, 10).filter(func(s: int) -> bool: return not hits.call(c.place(s, 0.0).origin + Vector3.UP * 2.6, c.place(s, 60.0).origin + Vector3.UP * 2.6, 1 << 9).is_empty())
+	_check("한강의 밤: 강변에서는 강이 가려지지 않음", hidden.is_empty(), str(hidden.slice(0, 4)))
+	var shaded := []
+	for screen in screens:
+		var by := c.nearest(screen.position) * c.spacing
+		for back: float in [45.0, 60.0, 80.0]:
+			var eye := c.place(by - back, -1.8).origin + Vector3.UP * 2.4
+			var blocked := 0
+			for k in 35:
+				var spot := screen.transform * Vector3((k % 7 - 3) / 7.0 * screen.mesh.size.x, (k / 7 - 2) / 5.0 * screen.mesh.size.y, 0)
+				blocked += int(not hits.call(eye, spot, 1 << 9).is_empty())
+			if blocked > 9:
+				shaded.append(["%.0fm" % by, back, "%d%%" % (blocked * 100 / 35)])
+	_check("한강의 밤: 빌딩에 걸린 전광판이 가게에 가려지지 않음", screens.size() == 4 and shaded.is_empty(), "%d개, %s" % [screens.size(), shaded])
+	var boards := 0
+	var covered := []
+	for label: Label3D in root.find_children("*", "Label3D", true, false):
+		var on := c.locate(label.position, c.nearest(label.position))
+		if absf(on.y + c.wall_offset + 3.2) > 0.3 or label.text.is_empty():  # 오른쪽 길가의 길 안내판만
+			continue
+		boards += 1
+		for back: float in [20.0, 30.0, 45.0]:
+			var eye := c.place(on.x - back, -1.8).origin + Vector3.UP * 2.0
+			var blocked := 0
+			for k in 75:
+				var spot := label.transform * Vector3((k % 25 - 12) * 0.2, (k / 25 - 1) * 0.8, 0)
+				blocked += int(not hits.call(eye, spot, 1 << 9 | 1 << 11).is_empty())
+			if blocked > 7:  # 가는 기둥 하나는 괜찮다
+				covered.append([label.text, back, "%d%%" % (blocked * 100 / 75)])
+	_check("한강의 밤: 길 안내판의 글자가 가려지지 않음", boards > 8 and covered.is_empty(), "%d곳, %s" % [boards, covered])
+
+
+## 오르막과 내리막에서도 비친 것이 길에 닿은 자리와 맞아야 한다.
+func _test_night_mirror(course: int, c: Course) -> void:
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	_start(game, Session.Mode.PRACTICE, course, "chadol", false, "night")
+	await _run(0.3)
+	var mirror: SubViewport = game._world.find_child("StreetMirror", true, false)
+	_check("한강의 밤: 거리를 거꾸로 비추는 거울이 있음", mirror != null)
+	if mirror:
+		var worst := 0.0
+		var where := 0.0
+		var lifted := 0.0
+		var busy := {}
+		for s: float in [400.0, 2470.0, 2900.0, 4120.0, 6100.0, 8105.0, 8460.0, 8820.0, 10300.0, 12000.0]:
+			game._car.respawn(c.place(s, -1.8).translated(Vector3.UP * 0.62))
+			game._camera.snap()
+			await _run(0.1)
+			await get_tree().process_frame
+			busy[s] = mirror.get("busy")
+			for glow: MeshInstance3D in game._car.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("car_glow")):
+				for x: float in [-2.5, 2.5]:
+					for z: float in [-6.0, 6.0]:
+						var p := glow.global_transform * Vector3(x, 0, z)
+						var on := c.locate(p, c.nearest(p))
+						lifted = maxf(lifted, absf(p.y - c.place(on.x, on.y).origin.y))
+			var eye := get_viewport().get_camera_3d()
+			var back := mirror.get_camera_3d()
+			for spot: Vector2 in [Vector2(6, -5), Vector2(9, 4), Vector2(12, 0), Vector2(16, -8)]:
+				var foot := c.place(s + spot.x, spot.y)
+				for tall: float in [0.0, 1.2]:
+					var p := foot.origin + foot.basis.y * tall
+					var seen := eye.unproject_position(foot.origin - foot.basis.y * tall) / get_viewport().get_visible_rect().size
+					var shown := back.unproject_position(p) / Vector2(mirror.size)
+					var off := seen.distance_to(Vector2(shown.x, 1.0 - shown.y))
+					if off > worst:
+						worst = off
+						where = s
+		_check("한강의 밤: 오르막에서도 비친 것이 자리에 맞음", worst < 0.02, "%.0fm에서 화면의 %.2f%% 어긋남" % [where, worst * 100.0])
+		_check("한강의 밤: 차 밑의 그늘과 불빛이 오르막에서도 길에 붙음", not get_tree().get_nodes_in_group("car_glow").is_empty() and lifted < 0.15, "%.2fm 뜸" % lifted)
+		_check("한강의 밤: 차체에는 시내에서만 가게가 비침", busy.values().all(func(v: Variant) -> bool: return v is float) and [2470.0, 2900.0, 8460.0, 12000.0].all(func(s: float) -> bool: return busy[s] < 0.1) and [6100.0, 10300.0].all(func(s: float) -> bool: return busy[s] > 0.9), str(busy))
+		var floors := get_tree().get_nodes_in_group("street_floor")
+		_check("한강의 밤: 길바닥은 거울에 그리지 않음", not floors.is_empty() and floors.all(func(n: MeshInstance3D) -> bool: return n.layers & mirror.get_camera_3d().cull_mask == 0))
+	game.free()
 
 
 func _check(label: String, ok: bool, detail := "") -> void:

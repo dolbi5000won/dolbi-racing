@@ -89,6 +89,7 @@ uniform vec3 drift = vec3(0.0, -1.0, 0.0);
 uniform vec3 shelter;
 uniform vec3 box;
 global uniform vec3 mood;
+global uniform float street;
 varying float fade;
 void vertex() {
 	vec3 p = mod(INSTANCE_CUSTOM.xyz * box + fallen - eye, box) - box * 0.5 + eye;
@@ -102,8 +103,8 @@ void vertex() {
 	fade = (1.0 - smoothstep(8.0, 15.0, far)) * open;
 }
 void fragment() {
-	ALBEDO = vec3(0.86, 0.92, 0.98) * max(mood * 1.15, vec3(0.32, 0.35, 0.42));
-	ALPHA = fade * 0.34 * sin(UV.x * 3.1416) * smoothstep(0.0, 0.3, UV.y) * smoothstep(1.0, 0.6, UV.y);
+	ALBEDO = mix(vec3(0.86, 0.92, 0.98) * max(mood * 1.15, vec3(0.32, 0.35, 0.42)), vec3(0.92, 0.80, 0.78), street);  // 밤거리에서는 가게 불빛을 받는다
+	ALPHA = fade * mix(0.34, 0.42, street) * sin(UV.x * 3.1416) * smoothstep(0.0, 0.3, UV.y) * smoothstep(1.0, 0.6, UV.y);
 	FOG = vec4(0.0);
 }"
 	_paint.set_shader_parameter("box", BOX)

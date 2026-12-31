@@ -37,6 +37,8 @@ var _plants := {}  # [종류, 변형, 구간] -> [[자리, 색], ...]
 var _rock := Color("8d867a")
 ## 비를 피하는 구간 [시작, 끝].
 var roofs: Array = []
+var _panel := Vector2.ZERO  # 안내판과 현수막의 finish(MeshBatch). 밤거리에서는 스스로 빛나게 한다
+var _cloth_out := 1.6  # 현수막 가운데가 벽에서 물러난 거리
 var _shine := {}  # 밤에 스스로 빛나는 등과 반사판
 var _pools := MeshBatch.new()  # 가로등이 길에 비춘 빛
 var _bulbs: Array[Vector3] = []
@@ -52,7 +54,8 @@ static func create(parent: Node3D, course: Course, luck_seed: int, checkpoints :
 	var s: CourseScenery
 	match course.scenery:
 		"coast": s = CoastScenery.new()
-		"hangang": s = CityScenery.new()
+		"hangang": s = CityNight.new() if Daylight.is_dark() else CityScenery.new()
+		"neon": s = NeonScenery.new()
 		_: s = MountainScenery.new()
 	s._parent = parent
 	s._course = course
@@ -61,7 +64,7 @@ static func create(parent: Node3D, course: Course, luck_seed: int, checkpoints :
 	s._checkpoints = checkpoints
 	s._build()
 	for batch: MeshBatch in s._solid.values():
-		batch.commit(parent, SurfaceArt.solid()).visibility_range_end = s._solid_range
+		s._commit(batch).visibility_range_end = s._solid_range
 	for batch: MeshBatch in s._soil.values():
 		batch.commit(parent, SurfaceArt.ground(s._rock, 0.21))
 	for batch: MeshBatch in s._paving.values():
@@ -86,6 +89,11 @@ func footprints() -> Array:
 
 func _build() -> void:
 	pass
+
+
+## 건물과 소품의 묶음 하나를 세운다. 밤거리에서는 다른 재질을 쓴다.
+func _commit(b: MeshBatch, shadows := false) -> MeshInstance3D:
+	return b.commit(_parent, SurfaceArt.solid(), shadows)
 
 
 ## 가로등을 from부터 to까지 양쪽에 번갈아 세운다. 등은 밤에만 켜진다.
@@ -211,7 +219,7 @@ func _tunnel(span: Array, title: String, wall: Color) -> void:
 			var o0: Vector2 = (hill[int(t0)] as Vector2).lerp(hill[mini(int(t0) + 1, hill.size() - 1)], t0 - int(t0))
 			var o1: Vector2 = (hill[int(t1)] as Vector2).lerp(hill[mini(int(t1) + 1, hill.size() - 1)], t1 - int(t1))
 			b.quad(at.call(i, ring[k]), at.call(i, ring[k + 1]), at.call(i, o1), at.call(i, o0), CONCRETE.darkened(0.12))
-	b.commit(_parent, SurfaceArt.solid(), true)
+	_commit(b, true)
 	lamps.commit(_parent, MeshBatch.paint(true))
 	var sign_at := c.place(span[0] - 0.5, 0.0)
 	_text(sign_at.translated_local(Vector3(0, 8.0, 0)), title, 0.011, Color("26323c"))
@@ -369,7 +377,7 @@ func _commit_ground(heights: PackedFloat32Array, colors: PackedColorArray, floor
 			var dx := heights[k + (1 if x < _columns - 1 else 0)] - heights[k - (1 if x > 0 else 0)]
 			var dz := heights[k + (_columns if z < _rows - 1 else 0)] - heights[k - (_columns if z > 0 else 0)]
 			normals[k] = Vector3(-dx, 2.0 * _cell_size, -dz).normalized()
-	var material := SurfaceArt.ground(_rock)
+	var material := _ground_paint()
 	var size := 24
 	for z0 in range(0, _rows - 1, size):
 		for x0 in range(0, _columns - 1, size):
@@ -405,6 +413,10 @@ func _commit_ground(heights: PackedFloat32Array, colors: PackedColorArray, floor
 			node.mesh = mesh
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_parent.add_child(node)
+
+
+func _ground_paint() -> Material:
+	return SurfaceArt.ground(_rock)
 
 
 func _cell(p: Vector3) -> int:
@@ -608,8 +620,10 @@ func _road_sign(distance: float, text: String, color := Color("14734e")) -> void
 	var b := _batch(_solid, distance)
 	var at := _course.place(distance, -_course.wall_offset - 3.2)
 	b.box(at.translated_local(Vector3(0, 2.2, 0)), Vector3(0.18, 4.6, 0.18), CONCRETE)
+	b.finish = _panel
 	b.box(at.translated_local(Vector3(0, 4.4, 0.05)), Vector3(5.2, 2.3, 0.1), Color("e2e2dc"))
 	b.box(at.translated_local(Vector3(0, 4.4, 0.08)), Vector3(5.0, 2.1, 0.1), color)
+	b.finish = Vector2.ZERO
 	_text(at.translated_local(Vector3(0, 4.4, 0.16)), text, 0.0058 * minf(1.0, 6.2 / _text_width(text)))
 
 
@@ -626,12 +640,14 @@ func _text_width(text: String) -> float:
 
 func _cloth(distance: float, text: String, color: Color) -> void:
 	var b := _batch(_solid, distance)
-	var at := _course.place(distance, -_course.wall_offset - 1.6)
+	var at := _course.place(distance, -_course.wall_offset - _cloth_out)
 	at.basis = at.basis * Basis(Vector3.UP, -0.35)
 	for x: float in [-3.4, 3.4]:
 		b.box(at.translated_local(Vector3(x, 1.6, 0)), Vector3(0.1, 3.4, 0.1), CONCRETE)
+	b.finish = _panel
 	b.box(at.translated_local(Vector3(0, 2.6, 0)), Vector3(6.8, 1.1, 0.04), Color("e8e6dc"))
 	b.box(at.translated_local(Vector3(0, 2.12, 0.02)), Vector3(6.8, 0.14, 0.04), color)
+	b.finish = Vector2.ZERO
 	_text(at.translated_local(Vector3(0, 2.66, 0.06)), text, 0.0058, color)
 
 

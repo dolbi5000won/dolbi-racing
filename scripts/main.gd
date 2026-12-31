@@ -9,8 +9,11 @@ var _args := {}
 var _session: Session
 var _world: Node3D
 var _garage: Garage
+var _opening: Opening
 var _car: Vehicle
 var _camera: ChaseCamera
+var _blur: MotionBlur
+var _surround: Surround
 var _timer: LapTimer
 var _race: Race
 var _ghost: Ghost
@@ -63,7 +66,9 @@ func _ready() -> void:
 	if _args.has("map"):
 		_start_from_args()
 	else:
-		open_menu()
+		open_menu()  # 시작 화면 뒤에 미리 세워 두면 키를 누르자마자 나온다
+		_opening = Opening.new()
+		add_child(_opening)
 	var capture := Capture.new()
 	capture.game = self
 	add_child(capture)
@@ -110,6 +115,8 @@ func _clear() -> void:
 		_race.give_up("quit")
 	get_tree().paused = false
 	_menu.close()
+	if is_instance_valid(_opening):  # 메뉴로 넘어갈 때는 스스로 사라진다
+		_opening.free()
 	for old: Node3D in [_world, _garage]:
 		if is_instance_valid(old):
 			old.free()
@@ -129,6 +136,8 @@ func _load_world() -> void:
 	_tuning.rebuild()
 	_world = Node3D.new()
 	add_child(_world)
+	_surround = Surround.new()  # 차와 빗길의 재질이 이것을 찾아 쓰므로 가장 먼저 둔다
+	_world.add_child(_surround)
 	_car = Vehicle.new()
 	_car.manual = _session.manual
 	_visual = CarVisual.new()
@@ -148,6 +157,7 @@ func _load_world() -> void:
 		for i in GROUND_SURFACES.size():
 			WorldBuilder.patch(_world, GROUND_SURFACES[i], Vector3((i - 2) * 50.0, 0, -150), Vector2(50, 340))
 		_spawn = Transform3D(Basis.IDENTITY, Vector3(-50, Vehicle.SPAWN_HEIGHT, 0))
+	_surround.target = _car
 	_world.add_child(_car)
 	_car.respawn(_spawn)
 	_camera = ChaseCamera.new()
@@ -155,6 +165,9 @@ func _load_world() -> void:
 	_camera.eye = CarInterior.eye(Tuning.spec()["style"])
 	_world.add_child(_camera)
 	_camera.make_current()
+	_blur = MotionBlur.new()
+	_blur.car = _car
+	_camera.add_child(_blur)
 	_show_view()
 	var weather := Weather.new()
 	weather.car = _car
@@ -207,7 +220,9 @@ func _is_drive() -> bool:
 
 func _show_view() -> void:
 	_camera.view = _views[_is_drive()]
+	_blur.forget()
 	_visual.inside = _camera.view == ChaseCamera.View.COCKPIT
+	_surround.working = not _visual.inside
 
 
 func _add_race(course: Course) -> void:
@@ -217,6 +232,7 @@ func _add_race(course: Course) -> void:
 	rivals.count = Rivals.COUNT if _session.has_rivals() else 0
 	rivals.start_place = _session.start_place
 	_world.add_child(rivals)
+	_blur.rivals = rivals
 	_race = Race.new()
 	_race.course = course
 	_race.car = _car
@@ -227,7 +243,9 @@ func _add_race(course: Course) -> void:
 	_race.log_enabled = SaveData.enabled and not _is_drive()  # 완주율을 셀 때 섞이지 않게 한다
 	_world.add_child(_race)
 	_race.ended.connect(_on_race_ended.bind(_race))
-	_race.rescued.connect(func() -> void: _camera.snap())
+	_race.rescued.connect(func() -> void:
+		_camera.snap()
+		_blur.forget())
 	if _session.mode == Session.Mode.TIME_ATTACK:
 		_ghost = Ghost.new()
 		_ghost.race = _race
@@ -347,6 +365,7 @@ func _restart() -> void:
 	_flipped_time = 0.0
 	_car.respawn(_spawn)
 	_camera.snap()
+	_blur.forget()
 	if _timer:
 		_timer.restart()
 	if _race:

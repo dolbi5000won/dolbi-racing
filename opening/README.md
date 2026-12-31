@@ -1,7 +1,7 @@
 # 오프닝 주행 장면
 
 비 갠 밤거리를 랠리카 차돌이 달리는 20초짜리 장면. 끝과 처음이 이어져 되풀이해 틀 수 있다.
-위쪽은 제목이나 메뉴 글자를 얹도록 어둡게 비워 두었다. 게임 본체(Godot)와는 따로 돌아간다.
+위쪽은 제목을 얹도록 어둡게 비워 두었다. 게임은 여기서 뽑은 영상을 시작 화면에 튼다.
 
 모양, 무늬, 간판은 전부 코드로 그린다. 받아 쓰는 것은 three.js 0.188.0뿐이다. 지킬 규칙은 [../claude.md](../claude.md)에 있다.
 
@@ -22,11 +22,13 @@ Node 22 이상, ffmpeg, Chrome이나 Edge가 있어야 한다. 처음 한 번만
 `--samples`는 한 장을 몇 번 나눠 그려 섞을지다. 늘리면 움직임 번짐과 젖은 길의 반사가 고와지고 그만큼 느려진다.
 `--from`과 `--to`(초), `--fps`, `--crf`(작을수록 화질이 좋고 파일이 크다)도 바꿀 수 있다.
 
-Godot은 `.ogv` 영상만 바로 튼다. 게임에 넣으려면 아래처럼 바꾼다. 색 기준(bt601)을 함께 바꾸지 않으면 게임에서 빨강과 초록이 틀어진다.
+장면을 고쳤으면 다시 뽑아 게임에 넣는다. Godot은 `.ogv` 영상만 바로 틀고, 색 기준(bt601)을 정밀하게 바꾸지 않으면 빨강과 초록이 틀어진다.
 
 ```sh
-ffmpeg -i out/opening.mp4 -vf scale=in_color_matrix=bt709:out_color_matrix=bt601 -q:v 8 -g:v 30 opening.ogv
+ffmpeg -i out/opening.mp4 -vf scale=in_color_matrix=bt709:out_color_matrix=bt601:flags=accurate_rnd+full_chroma_int+full_chroma_inp -q:v 7 -g:v 30 ../assets/video/opening.ogv
 ```
+
+게임의 네온 밤거리 코스도 여기 `signs.js`로 간판과 가게 안 그림을 만든다. 간판을 고쳤으면 저장소 맨 위 폴더에서 `node tools/bake_signs.mjs`도 다시 돌린다.
 
 ## 파일
 

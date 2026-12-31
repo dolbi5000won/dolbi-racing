@@ -1,0 +1,47 @@
+{
+	"id": "neon",
+	"name": "네온 밤거리",
+	"closed": false,
+	"scenery": "neon",
+	"half_width": 7.4,
+	"wall_offset": 8.6,
+	"start": 130,
+	"finish": 2638,
+	"checkpoints": [
+		700,
+		1390,
+		2080
+	],
+	"dev_splits": [
+		19.1,
+		20.5,
+		23.2,
+		17.1
+	],
+	"segments": [
+		{"type": "straight", "length": 330, "surface": "asphalt"},
+		{"type": "arc", "radius": 150, "turn_left_deg": -34, "surface": "asphalt"},
+		{"type": "straight", "length": 120, "surface": "asphalt"},
+		{"type": "arc", "radius": 26, "turn_left_deg": 88, "surface": "asphalt"},
+		{"type": "straight", "length": 150, "surface": "asphalt"},
+		{"type": "arc", "radius": 85, "turn_left_deg": -52, "surface": "asphalt"},
+		{"type": "arc", "radius": 85, "turn_left_deg": 48, "surface": "asphalt"},
+		{"type": "straight", "length": 110, "surface": "asphalt"},
+		{"type": "arc", "radius": 25, "turn_left_deg": -90, "surface": "asphalt"},
+		{"type": "straight", "length": 230, "surface": "asphalt"},
+		{"type": "arc", "radius": 130, "turn_left_deg": -46, "surface": "asphalt"},
+		{"type": "straight", "length": 70, "surface": "asphalt"},
+		{"type": "arc", "radius": 30, "turn_left_deg": -78, "surface": "asphalt"},
+		{"type": "straight", "length": 140, "surface": "asphalt"},
+		{"type": "arc", "radius": 70, "turn_left_deg": 62, "surface": "asphalt"},
+		{"type": "straight", "length": 90, "surface": "asphalt"},
+		{"type": "arc", "radius": 26, "turn_left_deg": -86, "surface": "asphalt"},
+		{"type": "straight", "length": 120, "surface": "asphalt"},
+		{"type": "arc", "radius": 110, "turn_left_deg": 58, "surface": "asphalt"},
+		{"type": "straight", "length": 60, "surface": "asphalt"},
+		{"type": "arc", "radius": 24, "turn_left_deg": 90, "surface": "asphalt"},
+		{"type": "straight", "length": 130, "surface": "asphalt"},
+		{"type": "arc", "radius": 60, "turn_left_deg": -64, "surface": "asphalt"},
+		{"type": "straight", "length": 475, "surface": "asphalt"}
+	]
+}

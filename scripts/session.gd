@@ -11,6 +11,7 @@ const COURSES := [
 	{"id": "hangang", "name": "한강 도심길", "path": "res://config/courses/hangang_city.json", "note": "아스팔트 · 약 13km\n여의도에서 광화문, 동대문, 강남을 지나 잠실까지"},
 	{"id": "jeju", "name": "제주 숲길", "path": "res://config/courses/jeju_forest.json", "note": "흙 · 아스팔트 · 자갈\n유채꽃과 오름 사이의 굽이길"},
 	{"id": "coal", "name": "탄광 산길", "path": "res://config/courses/coal_mountain.json", "note": "자갈 · 좁은 아스팔트\n연속 급코너와 헤어핀"},
+	{"id": "neon", "name": "네온 밤거리", "path": "res://config/courses/neon_street.json", "note": "아스팔트 · 언제나 밤\n네온 간판이 늘어선 시내의 직각 코너", "skies": ["night", "rain_night"]},
 ]
 ## 연습에서만 고를 수 있는 시험장.
 const GROUNDS := [
@@ -62,9 +63,14 @@ static func season_length() -> float:
 	return roundf(COURSES.reduce(func(sum: float, info: Dictionary) -> float: return sum + _road(info["id"])["finish"] - _road(info["id"])["start"], 0.0))
 
 
-## 이번 길의 하늘.
+## 이번 길의 하늘. 밤에만 달리는 길에서는 비가 오는지만 고른 대로 따른다.
 func pick_sky() -> String:
-	return Daylight.NAMES.keys().pick_random() if sky == "any" else sky
+	var skies: Array = place().get("skies", Daylight.NAMES.keys())
+	if sky == "any":
+		return skies.pick_random()
+	if sky in skies:
+		return sky
+	return "rain_night" if sky == "rain" else "night"
 
 
 func has_rivals() -> bool:

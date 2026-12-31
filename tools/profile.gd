@@ -18,12 +18,20 @@ func _run(game: Node) -> void:
 			stop = float(arg.get_slice("=", 1))
 	await create_timer(stop).timeout
 	paused = true
+	game._surround.process_mode = Node.PROCESS_MODE_ALWAYS  # 멈춘 동안에도 달릴 때처럼 찍는다
 	_world = game._world
 	print("창 %s, 3D 배율 %.2f, MSAA %d, 0ms" % [root.size, root.scaling_3d_scale, root.msaa_3d])
-	var sun: DirectionalLight3D = _world.find_children("*", "DirectionalLight3D", true, false)[0]
+	var suns := _world.find_children("*", "DirectionalLight3D", true, false)  # 네온 밤거리에는 해도 달도 없다
 	var trees := _plants(["maple", "pine", "spruce", "birch"])
 	await _measure("전체")
-	await _measure("그림자 끔", func(on: bool) -> void: sun.shadow_enabled = on)
+	if not suns.is_empty():
+		await _measure("그림자 끔", func(on: bool) -> void: suns[0].shadow_enabled = on)
+	for mirror: StreetMirror in _world.find_children("StreetMirror", "SubViewport", true, false):
+		await _measure("젖은 길 거울 끔", func(on: bool) -> void: mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED)
+	await _measure("움직임 번짐 끔", func(on: bool) -> void: game._blur.visible = on)
+	await _measure("둘레 풍경 끔", func(on: bool) -> void: game._surround.process_mode = Node.PROCESS_MODE_ALWAYS if on else Node.PROCESS_MODE_DISABLED)
+	await _measure("빛 번짐 끔", func(on: bool) -> void: FilmLook._env.glow_enabled = on)
+	await _measure("색보정 끔", func(on: bool) -> void: FilmLook._env.adjustment_enabled = on)
 	await _without("가까운 나무", trees)
 	await _without("풀과 갈대", _plants(["grass", "reed"]))
 	await _without("관중", _plants(["person"]))

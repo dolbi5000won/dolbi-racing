@@ -41,7 +41,8 @@ static func course(parent: Node3D, c: Course) -> void:
 		shape.backface_collision = true
 		shape.set_faces(batch.verts)
 		_body(parent, surface, shape)
-		batch.commit(parent, SurfaceArt.road(surface))
+		if c.scenery != "neon" and not Daylight.is_street(c.scenery):  # 밤거리의 길바닥은 풍경이 그린다
+			batch.commit(parent, SurfaceArt.road(surface))
 	_walls(parent, c)
 	if c.closed:
 		_finish_line(parent, c)

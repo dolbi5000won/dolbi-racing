@@ -7,10 +7,22 @@ const DARK := Color("2b2a2c")
 const RED := KoreaProps.DANCHEONG_RED
 const GREEN := KoreaProps.DANCHEONG_GREEN
 
+## 숭례문 현판의 세 글자(崇禮門). 가로세로 열 칸인 모눈에 놓은 획들의 [왼쪽, 위, 너비, 높이].
+const PLAQUE: Array[Array] = [
+	[4.5, 0, 1, 3, 1.6, 1, 0.8, 2, 7.6, 1, 0.8, 2, 1.6, 2.4, 6.8, 0.7, 4.5, 3.4, 1, 0.7, 0.7, 4, 8.6, 0.7, 0.7, 4, 0.8, 1.6, 8.5, 4, 0.8, 1.6,
+		2.8, 5.3, 4.4, 0.6, 1.4, 6.5, 7.2, 0.7, 4.5, 6.5, 1, 3.3, 2.3, 7.7, 0.8, 1.5, 6.9, 7.7, 0.8, 1.5],
+	[0.9, 0.4, 2, 0.7, 0.1, 2, 3.6, 0.7, 1.5, 2, 0.8, 7.8, 0.2, 3.6, 0.7, 2, 2.9, 3.6, 0.7, 1.6, 4.5, 0.6, 5.2, 0.6, 4.5, 0.6, 0.6, 3.4, 9.1, 0.6, 0.6, 3.4,
+		4.5, 3.6, 5.2, 0.6, 4.5, 2.1, 5.2, 0.5, 6, 0, 0.6, 4, 7.6, 0, 0.6, 4, 4.2, 4.7, 5.8, 0.6, 5.1, 5.8, 4, 0.5, 5.1, 5.8, 0.6, 1.9, 8.5, 5.8, 0.6, 1.9,
+		5.1, 7.3, 4, 0.5, 5.7, 8.1, 0.6, 1.1, 7.9, 8.1, 0.6, 1.1, 4.1, 9.2, 5.9, 0.6],
+	[0.7, 0.3, 0.9, 9.5, 0.7, 0.3, 3.6, 0.6, 3.6, 0.3, 0.7, 3.7, 0.7, 1.8, 3.6, 0.5, 0.7, 3.4, 3.6, 0.6, 8.4, 0.3, 0.9, 9.5, 5.7, 0.3, 3.6, 0.6,
+		5.7, 0.3, 0.7, 3.7, 5.7, 1.8, 3.6, 0.5, 5.7, 3.4, 3.6, 0.6, 7.4, 9.2, 1.4, 0.6],
+]
+
+
 ## 길가에 놓는 것: [안내판 이름, 만드는 함수]
 static func roadside() -> Array:
 	return [
-		["숭례문 (남대문)", func(b: MeshBatch, at: Transform3D) -> void: palace_gate(b, at, 21.0, 1)],
+		["숭례문 (남대문)", south_gate.bind(31.8)],
 		["광화문", func(b: MeshBatch, at: Transform3D) -> void: palace_gate(b, at, 28.0, 3)],
 		["첨성대", cheomseongdae],
 		["불국사 석가탑", seokgatap],
@@ -24,7 +36,7 @@ static func mountain() -> Array:
 	return roadside() + [["불국사 다보탑", dabotap], ["산사 일주문", temple_gate]]
 
 
-## 홍예문이 뚫린 석축 위에 2층 문루를 얹은 성문. 숭례문은 문이 하나, 광화문은 셋이다.
+## 홍예문이 뚫린 석축 위에 2층 문루를 얹은 성문. 동대문은 문이 하나, 광화문은 셋이다.
 static func palace_gate(b: MeshBatch, at: Transform3D, width: float, arches: int) -> void:
 	var depth := 9.0
 	var stone := 6.6
@@ -45,6 +57,106 @@ static func palace_gate(b: MeshBatch, at: Transform3D, width: float, arches: int
 	_box(b, at, Vector3(0, stone + 5.35, 2.82), Vector3(1.2, 0.35, 0.06), Color("d9b45a"))
 
 
+## 숭례문(남대문). 서울의 얼굴이라 달리면서도 한눈에 들어오게 크게 짓는다. width는 석축의 폭이고 높이는 그 4분의 3쯤이다.
+## 가운데 홍예문은 뚫려 있어 건너편이 보이고, 위층에는 세로로 쓴 현판이 걸린다.
+static func south_gate(b: MeshBatch, at: Transform3D, width: float) -> void:
+	at = at.scaled_local(Vector3.ONE * width / 21.0)  # 아래 치수는 모두 폭이 21일 때의 것
+	_gate_stone(b, at)
+	for side: float in [-1.0, 1.0]:  # 석축 위에 두른 낮은 담
+		for wall: Array in [[Vector3(0, 7.0, side * 4.04), Vector3(20.38, 0.8, 0.3)], [Vector3(side * 10.04, 7.0, 0), Vector3(0.3, 0.8, 7.8)]]:
+			_box(b, at, wall[0], wall[1], GRANITE.darkened(0.14))
+			_box(b, at, wall[0] + Vector3.UP * 0.46, wall[1] + Vector3(0.14, -0.66, 0.14), KoreaProps.TILE)
+		for i in 14:
+			_box(b, at, Vector3((i - 6.5) * 1.42, 7.02, side * 4.04), Vector3(0.24, 0.26, 0.36), DARK)
+	for storey: Array in [[6.6, 8.4, 3.0, 2.6, 1.5, 0.62, false], [10.5, 6.93, 2.3, 2.0, 2.9, 0.55, true]]:
+		var foot := at.translated_local(Vector3(0, storey[0], 0))
+		_storey(b, foot, storey[1], storey[2], storey[3], 5)
+		_woodwork(b, foot, storey[1], storey[2], storey[3])
+		_hip_roof(b, foot.translated_local(Vector3(0, storey[3], 0)), storey[1] + 2.2, storey[2] + 2.2, storey[4], storey[5], storey[6], 40, true)
+	var board := at * Transform3D(Basis(Vector3.RIGHT, 0.13), Vector3(0, 11.24, 3.08))
+	_box(b, board, Vector3.ZERO, Vector3(0.98, 1.84, 0.12), Color("8c3a2c"))
+	_box(b, board, Vector3(0, 0, 0.04), Vector3(0.78, 1.64, 0.1), DARK)
+	for i in 3:
+		for k in range(0, PLAQUE[i].size(), 4):  # 열 칸짜리 모눈에 놓인 획 하나
+			var stroke := Rect2(PLAQUE[i][k], PLAQUE[i][k + 1], PLAQUE[i][k + 2], PLAQUE[i][k + 3])
+			var p := (stroke.get_center() - Vector2.ONE * 5.0) * 0.05
+			_box(b, board, Vector3(p.x, 0.53 - i * 0.53 - p.y, 0.095), Vector3(stroke.size.x * 0.05, stroke.size.y * 0.05, 0.02), Color("f1ead8"))
+
+
+## 숭례문의 석축: 빛깔이 조금씩 다른 돌을 어긋나게 쌓고 가운데에 홍예문을 뚫는다. 위로 갈수록 안으로 기운다.
+static func _gate_stone(b: MeshBatch, at: Transform3D) -> void:
+	var tall := 6.6
+	var lean := 0.045
+	var arch := 2.1  # 문의 반너비. 높이는 너비와 같다
+	var rows := 10
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1398  # 숭례문을 지은 해
+	var open := func(y: float) -> float: return arch if y < arch else sqrt(maxf(arch * arch - (y - arch) * (y - arch), 0.0))
+	for face in 4:
+		var turn := at * Transform3D(Basis(Vector3.UP, face * PI / 2.0), Vector3.ZERO)
+		var long := 10.5 if face % 2 == 0 else 4.5
+		var out := 4.5 if face % 2 == 0 else 10.5
+		var on := func(x: float, y: float) -> Vector3: return turn * Vector3(clampf(x, lean * y - long, long - lean * y), y, out - lean * y)
+		for row in rows:
+			var parts := 3 if face % 2 == 0 and tall * row / rows < arch * 2.0 else 1  # 문의 둥근 가장자리를 따라간다
+			var x := -long - rng.randf() * 1.2
+			while x < long:
+				var next := x + rng.randf_range(1.1, 1.9)
+				var tone := GRANITE.darkened(rng.randf() * 0.15)
+				for n in parts:
+					var y0 := tall * (row + n / float(parts)) / rows
+					var y1 := tall * (row + (n + 1) / float(parts)) / rows
+					if parts == 1:
+						b.quad(on.call(x, y0), on.call(next, y0), on.call(next, y1), on.call(x, y1), tone)
+						continue
+					for side: float in [-1.0, 1.0]:
+						var near := maxf(minf(x * side, next * side), 0.0)
+						var far := maxf(x * side, next * side)
+						var a := Vector2(maxf(near, open.call(y0)), maxf(far, open.call(y0)))
+						var c := Vector2(maxf(near, open.call(y1)), maxf(far, open.call(y1)))
+						if a.y - a.x + c.y - c.x > 0.01:
+							b.quad(on.call(side * a.x, y0), on.call(side * a.y, y0), on.call(side * c.y, y1), on.call(side * c.x, y1), tone)
+				x = next
+	_box(b, at, Vector3(0, -0.6, 0), Vector3(21.2, 1.2, 9.2), GRANITE.darkened(0.2))  # 비탈에 서도 뜨지 않게 하는 주춧돌
+	_box(b, at, Vector3(0, tall, 0), Vector3(20.3, 0.1, 8.3), GRANITE.darkened(0.08))
+	var line: Array[Vector2] = [Vector2(-arch, 0.0), Vector2(-arch, 0.7), Vector2(-arch, 1.4)]  # 문의 둘레
+	for i in 12:
+		var angle := PI * (1.0 - i / 11.0)
+		line.append(Vector2(cos(angle), sin(angle)) * arch + Vector2(0, arch))
+	line.append_array([Vector2(arch, 1.4), Vector2(arch, 0.7), Vector2(arch, 0.0)])
+	for side: float in [-1.0, 1.0]:
+		var ring := func(z: float, slope: float, wider: float) -> Array:  # 문의 둘레를 앞뒤로 z만큼 옮긴 점들
+			return line.map(func(p: Vector2) -> Vector3:
+				p += (Vector2(signf(p.x), 0) if p.y < arch - 0.01 else (p - Vector2(0, arch)).normalized()) * wider
+				return at * Vector3(p.x, p.y, side * (z - slope * p.y)))
+		var mouth: Array = ring.call(4.57, lean, 0.0)
+		var frame: Array = ring.call(4.57, lean, 0.5)
+		var inner: Array = ring.call(2.4, 0.0, 0.0)
+		var middle: Array = ring.call(0.0, 0.0, 0.0)
+		for i in line.size() - 1:
+			b.quad(mouth[i], mouth[i + 1], frame[i + 1], frame[i], GRANITE.lightened(0.14 if i % 2 else 0.05))
+			b.quad(mouth[i], mouth[i + 1], inner[i + 1], inner[i], GRANITE.darkened(0.38 + 0.05 * (i % 2)))  # 안으로 갈수록 어둡다
+			b.quad(inner[i], inner[i + 1], middle[i + 1], middle[i], GRANITE.darkened(0.58 + 0.05 * (i % 2)))
+		_box(b, at, Vector3(side * (arch - 0.12), 1.45, 1.8), Vector3(0.14, 2.9, 1.9), Color("40352f"))  # 안으로 열어 둔 문짝
+	_box(b, at, Vector3(0, 0.0, 0), Vector3(arch * 2.0, 0.08, 9.1), GRANITE.darkened(0.34))
+
+
+## 문루 한 층의 문짝과, 처마를 받치는 공포.
+static func _woodwork(b: MeshBatch, at: Transform3D, half_x: float, half_z: float, height: float) -> void:
+	for face in 4:
+		var turn := at * Transform3D(Basis(Vector3.UP, face * PI / 2.0), Vector3.ZERO)
+		var long := half_x if face % 2 == 0 else half_z
+		var out := half_z if face % 2 == 0 else half_x
+		var leaves := 20 if face % 2 == 0 else 6
+		for i in leaves:
+			_box(b, turn, Vector3(lerpf(-long, long, (i + 0.5) / leaves), height * 0.44, out - 0.14), Vector3(long * 2.0 / leaves - 0.1, height * 0.62, 0.1), Color("96523c").darkened(0.18 * (i % 2)))
+		if face % 2:  # 옆은 두 칸이라 가운데에도 기둥이 선다
+			_box(b, turn, Vector3(0, height / 2.0, out), Vector3(0.34, height, 0.34), RED)
+		var count := roundi(long * 2.4)
+		for i in count + 1:
+			_box(b, turn, Vector3(lerpf(-long, long, i / float(count)), height - 0.46, out + 0.42), Vector3(0.26, 0.36, 0.5), Color("c2563a") if i % 2 else GREEN.lightened(0.14))
+
+
 ## 붉은 기둥과 초록 창방으로 된 문루 한 층.
 static func _storey(b: MeshBatch, at: Transform3D, half_x: float, half_z: float, height: float, bays: int) -> void:
 	_box(b, at, Vector3(0, height / 2.0, 0), Vector3(half_x * 2.0 - 0.4, height, half_z * 2.0 - 0.4), Color("7d3a2c"))
@@ -59,10 +171,10 @@ static func _storey(b: MeshBatch, at: Transform3D, half_x: float, half_z: float,
 		_box(b, at, Vector3(x, height - 0.3, 0), Vector3(0.4, 0.5, half_z * 2.0 + 0.5), GREEN)
 
 
-## 네 면이 기울고 추녀가 들린 기와지붕. ridge는 용마루 길이의 비율.
-static func _hip_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: float, rise: float, ridge: float, top: bool) -> void:
+## 네 면이 기울고 추녀가 들린 기와지붕. ridge는 용마루 길이의 비율, across는 기왓골의 수이고,
+## white면 추녀마루를 희게 바르고 작은 짐승 상을 앉힌다.
+static func _hip_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: float, rise: float, ridge: float, top: bool, across := 20, white := false) -> void:
 	var steps := 4
-	var across := 20
 	for face in 4:
 		var along_x := face < 2
 		var side := 1.0 if face % 2 == 0 else -1.0
@@ -88,6 +200,17 @@ static func _hip_roof(b: MeshBatch, at: Transform3D, half_x: float, half_z: floa
 		_box(b, at, Vector3(0, rise + 0.25, 0), Vector3(half_x * ridge * 2.0 + 0.4, 0.55, 0.45), Color("dcdad0"))
 		for x: float in [-1.0, 1.0]:
 			_box(b, at, Vector3(x * half_x * ridge, rise + 0.65, 0), Vector3(0.4, 0.8, 0.5), KoreaProps.TILE.darkened(0.2))
+	if not white:
+		return
+	var thick := 0.17 * at.basis.x.length()
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			var on := func(t: float) -> Vector3:
+				return at * Vector3(x * lerpf(half_x * ridge, half_x, t), rise * pow(1.0 - t, 1.5) + 0.75 * t * t + 0.12, z * lerpf(0.05 if top else half_z * 0.45, half_z, t))
+			for j in steps:
+				SeoulLandmarks._rod(b, on.call(j / float(steps)), on.call((j + 1) / float(steps)), thick, Color("dcdad0"), 6)
+			for k in 4:
+				b.box(Transform3D(at.basis, on.call(0.66 + k * 0.08) + at.basis.y * 0.32), Vector3(0.2, 0.4, 0.2), DARK)
 
 
 static func _arch(b: MeshBatch, at: Transform3D, radius: float, straight: float) -> void:

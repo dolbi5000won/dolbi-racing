@@ -45,10 +45,10 @@ func _ready() -> void:
 	column.offset_bottom = -20
 	column.add_theme_constant_override("separation", 16)
 	add_child(column)
-	_style(_title, 54, YELLOW)
-	_style(_lead, 27, Color.WHITE)
-	_style(_info, 21, Color("dfe9ee"))
-	_style(_hint, 15, Color("a9bcc6"))
+	style(_title, 54, YELLOW)
+	style(_lead, 27, Color.WHITE)
+	style(_info, 21, Color("dfe9ee"))
+	style(_hint, 15, Color("a9bcc6"))
 	_list.add_theme_constant_override("separation", 2)
 	_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for part: Control in [_title, _lead, _list, _info, _hint]:
@@ -76,7 +76,7 @@ func show_title() -> void:
 	if not SaveData.championship.is_empty():
 		record = "챔피언십 최고  %d위   %s" % [SaveData.championship["place"], Session.clock(SaveData.championship["time"])]
 	_open("돌비 랠리", [
-		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "다섯 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
+		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "여섯 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
 		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
 		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
 		["드라이브", _pick_mode.bind(Session.Mode.DRIVE), "운전석에 앉아 제한 시간 없이 편하게 달린다.\n굽은 길에서는 알아서 속도를 줄이고, 길이 끝나면 다음 길로 이어진다."],
@@ -166,14 +166,21 @@ func _show_skies(back: Callable) -> void:
 		"day": "해가 뜬 맑은 날.", "night": "전조등과 가로등을 켜고 달린다.",
 		"rain": "길이 젖어 더 미끄럽다. 제한 시간을 조금 더 준다.", "rain_night": "젖은 길에 불빛이 비친다. 길도 미끄럽다.",
 		"any": "길마다 무작위로 바뀐다."}
+	var names := Daylight.NAMES.merged({"any": "길마다 다르게"})
+	var only_night: bool = _session.place().has("skies")
+	if only_night:
+		names = {"night": "비 갠 밤", "rain_night": "비 오는 밤"}
+		notes = {"night": "비가 막 그쳤다. 젖은 길에 간판 불빛이 비치지만 미끄럽지는 않다.", "rain_night": "빗속을 달린다. 길이 더 미끄럽고, 제한 시간을 조금 더 준다."}
+		_session.sky = _session.pick_sky()
 	var entries: Array = []
-	for id: String in notes:
-		entries.append([Daylight.NAMES.get(id, "길마다 다르게"), func() -> void:
+	for id: String in names:
+		entries.append([names[id], func() -> void:
 			_session.sky = id
-			SaveData.settings["sky"] = id
-			SaveData.save()
+			if not only_night:  # 밤뿐인 길에서 고른 것은 다른 길의 하늘까지 바꾸지 않는다
+				SaveData.settings["sky"] = id
+				SaveData.save()
 			chosen.emit(_session), notes[id]])
-	_open("시간과 날씨", entries, back, "", notes.keys().find(_session.sky))
+	_open("시간과 날씨", entries, back, "", names.keys().find(_session.sky))
 
 
 func _show_gearbox() -> void:
@@ -204,7 +211,7 @@ func show_settings(back: Callable, focus := 0) -> void:
 		["배경 음악  %s" % ("끔" if music < 0.05 else "%d%%" % roundi(music * 100)), func() -> void: change.call(2, "music", louder.call(music)), "누를 때마다 20%씩 커진다. 달리는 중에는 M · 십자 키 위로 곡을 바꾼다."],
 		["패드 진동  %s" % ("켬" if s["vibration"] else "끔"), func() -> void: change.call(3, "vibration", not s["vibration"]), "노면에 따라 진동이 달라진다."],
 		["전체 화면  %s" % ("켬" if s["fullscreen"] else "끔"), func() -> void: change.call(4, "fullscreen", not s["fullscreen"]), ""],
-		["그래픽  %s" % ("높음" if s["rich"] else "보통"), func() -> void: change.call(5, "rich", not s["rich"]), "화면이 끊기면 보통으로 바꾼다. 나무 그림자는 다음 경기부터 바뀐다."],
+		["그래픽  %s" % ("높음" if s["rich"] else "보통"), func() -> void: change.call(5, "rich", not s["rich"]), "화면이 끊기면 보통으로 바꾼다. 빛 번짐과 움직임 번짐도 꺼진다. 나무 그림자는 다음 경기부터 바뀐다."],
 		["돌아가기", back, ""],
 	], back, "", focus)
 
@@ -229,6 +236,8 @@ static func limit_render_size() -> void:
 	var room := window.size.y <= 1440 or absf(DisplayServer.screen_get_refresh_rate() - 30.0) < 5.0
 	window.msaa_3d = Viewport.MSAA_2X if rich and room else Viewport.MSAA_DISABLED
 	window.scaling_3d_scale = minf(1.0, (1080.0 if rich else 810.0) / maxf(window.size.y, 1.0))
+	FilmLook.roomy = rich and room
+	FilmLook.refresh()
 
 
 func show_pause(driving := false) -> void:
@@ -278,8 +287,12 @@ func _show_final(session: Session) -> void:
 	if better:
 		lines.append("최고 성적!")
 	for r in session.results:
-		lines.append("%s    %d위    %s" % [r["name"], r["place"], Session.clock(r["time"])])
+		var head := "%s    %d위    %s" % [r["name"], r["place"], Session.clock(r["time"])]
 		var splits: Array = r["splits"].map(func(t: float) -> String: return "%.2f" % t)
+		if splits.size() <= 6:
+			lines.append(head + "      구간  " + "  ".join(splits))
+			continue
+		lines.append(head)
 		for i in range(0, splits.size(), 9):
 			lines.append(("      구간  " if i == 0 else "                ") + "  ".join(splits.slice(i, i + 9)))
 	lines.append("\n합계  %s     재출발 %d번     차량 %s" % [Session.clock(session.total_time()), session.retries, Tuning.cars[session.car]["name"]])
@@ -305,7 +318,7 @@ func _open(title: String, entries: Array, back: Callable, info := "", focus := 0
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.focus_mode = Control.FOCUS_ALL
-		_style(b, 32, Color.WHITE)
+		style(b, 32, Color.WHITE)
 		for state in ["font_focus_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(state, YELLOW)
 		for state in ["normal", "hover", "pressed", "focus"]:
@@ -325,7 +338,8 @@ func _open(title: String, entries: Array, back: Callable, info := "", focus := 0
 	buttons[clampi(focus, 0, buttons.size() - 1)].grab_focus()
 
 
-func _style(c: Control, size: int, color: Color) -> void:
+## 메뉴와 시작 화면이 함께 쓰는 글자 모양.
+static func style(c: Control, size: int, color: Color) -> void:
 	c.add_theme_font_override("font", RaceHud.font())
 	c.add_theme_font_size_override("font_size", size)
 	c.add_theme_color_override("font_color", color)

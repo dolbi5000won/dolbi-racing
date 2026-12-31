@@ -86,9 +86,9 @@ func _build() -> void:
 	_gates()
 	_horizon()
 	for batch: MeshBatch in _distant.values():
-		batch.commit(_parent, SurfaceArt.solid())
+		_commit(batch)
 	for batch: MeshBatch in _towers.values():
-		batch.commit(_parent, SurfaceArt.solid()).visibility_range_end = 1900.0
+		_commit(batch).visibility_range_end = 1900.0
 
 
 func footprints() -> Array:
@@ -174,10 +174,10 @@ func _choose_sites() -> void:
 	_site("63빌딩", greens[1][0] + _luck.randf_range(-30, 30), -64.0, greens[1][1], 16.0, 36.0, KoreaLandmarks.building_63)
 	# 곧은 길 끝, 길이 꺾이는 바깥쪽. 달려가는 내내 정면에 보인다.
 	var ends := _shuffled([[4839.0, -40.0, 4740.0, 4790.0], [5745.0, -41.0, 5640.0, 5683.0], [5958.0, 38.0, 5850.0, 5911.0]])
-	var old := _shuffled([KoreaLandmarks.roadside()[0], KoreaLandmarks.roadside()[4]])
+	# 숭례문은 둘레 건물의 가운데 키(33m)쯤 되게 키운다. 더 크면 거리에서 혼자 우뚝 솟는다.
+	var old := _shuffled([[KoreaLandmarks.roadside()[0][0], KoreaLandmarks.south_gate.bind(44.0), 25.0, 52.0], KoreaLandmarks.roadside()[4] + [16.0, 44.0]])
 	for i in 2:
-		var gate: Callable = old[i][1]
-		_site(old[i][0], ends[i][0], ends[i][1], ends[i][2], 16.0, 44.0, _lit(gate), ends[i][3])
+		_site(old[i][0], ends[i][0], ends[i][1], ends[i][2], old[i][2], old[i][3], _lit(old[i][1]), ends[i][3])
 	_site("이순신 장군 동상", 5400.0 + _luck.randf_range(-15, 15), -22.0, 5300.0, 6.0, 26.0, SeoulLandmarks.admiral)
 	for k in 8:
 		_occupy(_course.place(SQUARE[0] + 14.0 + k * 26.0, -32.0).origin, 22.0)
@@ -222,7 +222,7 @@ func _raise_sites() -> void:
 	for site in _sites:
 		var b := MeshBatch.new()
 		site.build.call(b, site.at)
-		b.commit(_parent, SurfaceArt.solid())
+		_commit(b)
 		_tourist_sign(site.distance - (150.0 if "타워" in site.title else 62.0), site.title)
 		placed.append([site.title, site.distance])
 		if site.title == "이순신 장군 동상":  # 동상이 선 돌 광장
@@ -397,7 +397,7 @@ func _crosswalk(s: float) -> void:
 func _screen(at: Transform3D, size: Vector2, seed_value: float, text: String) -> void:
 	var frame := MeshBatch.new()
 	frame.box(at.translated_local(Vector3(0, 0, -0.12)), Vector3(size.x + 0.8, size.y + 0.8, 0.3), Color("2a2d31"))
-	frame.commit(_parent, SurfaceArt.solid())
+	_commit(frame)
 	var quad := QuadMesh.new()
 	quad.size = size
 	quad.material = SurfaceArt.screen(fmod(seed_value * 0.37, 7.0))
@@ -489,7 +489,7 @@ func _far_bank() -> void:
 		var near := c.place(s, 25.0).origin
 		var b := MeshBatch.new()
 		_floodlit(b, KoreaLandmarks.river_bridge.bind(b, Vector3(near.x, y, near.z), Vector3(_shore_x(near.z), y, near.z)))
-		b.commit(_parent, SurfaceArt.solid())
+		_commit(b)
 	placed.append(["한강 다리", bridges[0]])
 	for i in 9:  # 유람선
 		var s := 260.0 + i * 440.0
@@ -513,7 +513,7 @@ func _crossing() -> void:
 	var at := c.place(PYLON, 0.0)
 	var b := MeshBatch.new()
 	_floodlit(b, SeoulLandmarks.cable_bridge.bind(b, at, 13.4, at.origin.y - SEA_Y + 4.0))
-	b.commit(_parent, SurfaceArt.solid())
+	_commit(b)
 	_tourist_sign(CROSSING[0] - 70.0, "올림픽대교")
 	placed.append(["올림픽대교", CROSSING[0] + 60.0])
 	var steel := Color("c3c9cc")
@@ -530,14 +530,14 @@ func _crossing() -> void:
 	for k in 7:  # 교각
 		var p := c.place(lerpf(CROSSING[0] + 20.0, CROSSING[1] - 20.0, k / 6.0), 0.0)
 		if k != 3:
-			_batch(_solid, CROSSING[0] + k * 85.0).box(p.translated_local(Vector3(0, -6.0, 0)), Vector3(17.0, 8.0, 3.0), Color("b9bcbd"))
+			_pier(CROSSING[0] + k * 85.0, p.translated_local(Vector3(0, -6.0, 0)))
 	var north := _road_z(CROSSING[0])
 	var south := _road_z(CROSSING[1])
 	var middle := at.origin.x
 	for x: float in [-520.0, 470.0]:  # 나란히 놓인 다른 다리
 		var red := MeshBatch.new()
 		_floodlit(red, KoreaLandmarks.river_bridge.bind(red, Vector3(middle + x, LAND_Y, north), Vector3(middle + x, LAND_Y, south)))
-		red.commit(_parent, SurfaceArt.solid())
+		_commit(red)
 	for row in 3:
 		for k in 46:
 			var x := middle - 990.0 + k * 43.0 + row * 17.0
@@ -548,6 +548,10 @@ func _crossing() -> void:
 					_skyline(Transform3D(Basis(Vector3.UP, 0.0 if bank < 0.0 else PI), p), _rng.randi_range(12, 20) + row * 5, (k / 5 + row) % 4)
 	for x: float in [-380.0, -230.0, -110.0, 120.0, 260.0, 400.0]:
 		_cruise_boat(_batch(_distant, PYLON), Transform3D(Basis(Vector3.UP, PI / 2.0 + _rng.randf_range(-0.3, 0.3)), Vector3(middle + x, SEA_Y, lerpf(north, south, _rng.randf_range(0.25, 0.75)))))
+
+
+func _pier(s: float, at: Transform3D) -> void:
+	_batch(_solid, s).box(at, Vector3(17.0, 8.0, 3.0), Color("b9bcbd"))
 
 
 func _cruise_boat(b: MeshBatch, at: Transform3D) -> void:

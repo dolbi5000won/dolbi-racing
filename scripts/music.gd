@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const FOLDER := "res://assets/music/%s.ogg"
 const TITLES := {
-	"menu": "돌비 랠리", "coast": "소금 바람", "autumn": "단풍재 넘어", "coal": "검은골 질주", "hangang": "강변 불빛",
+	"menu": "돌비 랠리", "coast": "소금 바람", "autumn": "단풍재 넘어", "coal": "검은골 질주", "hangang": "강변 불빛", "neon": "네온 빗길",
 	"jeju": "유채꽃 길", "drive_day": "느린 오후", "drive_night": "달빛 운전"}
 const FADE := 0.8
 const SHOWN := 3.5

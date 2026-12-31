@@ -12,6 +12,9 @@ var _angle := 0.7
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var course := Course.load_file(Session.COURSES[0]["path"])
+	var around := Surround.new()
+	around.target = self
+	add_child(around)
 	Daylight.build(self, course.scenery)
 	WorldBuilder.course(self, course)
 	CourseScenery.create(self, course, randi())
@@ -28,6 +31,8 @@ func show_car(id: String) -> void:
 		_car.free()
 	var spec: Dictionary = Tuning.cars.get(id, Tuning.spec())
 	_car = CarModel.build_static(Color(str(spec["paint"])), Color(str(spec["accent"])), spec["style"])
+	for part: VisualInstance3D in _car.find_children("*", "VisualInstance3D", true, false):
+		part.layers = Surround.SELF
 	add_child(_car)
 	_car.global_transform = Transform3D(Basis(Vector3.UP, 0.5), Vector3.ZERO)
 

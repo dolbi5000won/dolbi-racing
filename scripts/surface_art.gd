@@ -9,9 +9,28 @@ const TREES: Array[String] = ["maple", "pine", "spruce", "birch"]
 const HAZE_VALUES := "global uniform vec3 haze_low;
 global uniform vec3 haze_high;
 global uniform float haze;
+global uniform vec3 sun_way;
+global uniform vec3 sun_haze;
 "
 const HAZE := "	float lift = clamp(-(INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y, 0.0, 1.0);
 	FOG = vec4(mix(haze_low, haze_high, 1.0 - pow(1.0 - lift, 4.5)), 1.0 - exp(-length(VERTEX) * haze));
+	FOG.rgb += sun_haze * pow(max(dot(-(INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz, sun_way), 0.0), 6.0);
+"
+
+## 노면의 요철. 노면 그림의 밝기를 높이로 보고 만든 노멀맵(bumps)을, 꼭짓점에 접선이 없어도 쓸 수 있게 화면 미분으로 세운다.
+## 멀리서는 자글거리지 않게 없앤다.
+const BUMP := "uniform sampler2D bumps : hint_normal, repeat_enable, filter_linear_mipmap;
+vec3 bumpy(vec3 n, vec3 at, vec2 uv, float deep) {
+	float close = smoothstep(45.0, 12.0, length(at)) * deep;
+	if (close <= 0.0) return n;
+	vec3 px = dFdx(at), py = dFdy(at);
+	vec2 ux = dFdx(uv), uy = dFdy(uv);
+	vec3 a = cross(py, n), b = cross(n, px);
+	vec3 t = a * ux.x + b * uy.x, s = a * ux.y + b * uy.y;
+	float size = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-12));
+	vec2 tilt = (texture(bumps, uv).xy * 2.0 - 1.0) * close;
+	return normalize(n + (t * tilt.x + s * tilt.y) * size);
+}
 "
 
 static var _textures: Dictionary[String, Texture2D] = {}
@@ -27,18 +46,38 @@ static func texture(id: String) -> Texture2D:
 	return _textures[id]
 
 
+## 그림의 밝기를 높이로 본 노멀맵.
+static func bumps(id: String) -> Texture2D:
+	var key := id + "_bumps"
+	if not _textures.has(key):
+		var image := texture(id).get_image()
+		image.clear_mipmaps()
+		image.convert(Image.FORMAT_RGBA8)
+		image.bump_map_to_normal_map(5.0)
+		image.generate_mipmaps(true)
+		_textures[key] = ImageTexture.create_from_image(image)
+	return _textures[key]
+
+
 ## 도로용 재질. u는 도로를 가로지르고 v는 길이 방향으로 12m마다 반복한다.
 static func road(surface: String) -> Material:
 	if Daylight.is_wet():
 		return _wet_road(surface)
 	var id := "road_" + surface
 	if not _materials.has(id):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = texture(id)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		m.roughness = 1.0
-		m.metallic_specular = 0.0
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var m := ShaderMaterial.new()
+		m.shader = _shader("road", "render_mode cull_disabled;
+uniform sampler2D pattern : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float sheen;
+" + BUMP + "void fragment() {
+	ALBEDO = texture(pattern, UV).rgb;
+	NORMAL = bumpy(NORMAL, VERTEX, UV, 1.0);
+	ROUGHNESS = 0.62;
+	SPECULAR = sheen;
+}")
+		m.set_shader_parameter("pattern", texture(id))
+		m.set_shader_parameter("bumps", bumps(id))
+		m.set_shader_parameter("sheen", {"asphalt": 0.35, "salt": 0.40}.get(surface, 0.08))
 		_materials[id] = m
 	return _materials[id]
 
@@ -53,23 +92,32 @@ uniform sampler2D pattern : source_color, repeat_enable, filter_linear_mipmap_an
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 above : source_color;
 uniform float pools;
-varying vec3 world;
+" + Surround.CODE + BUMP + "varying vec3 world;
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float low = texture(grain, world.xz * 0.045).g * 0.7 + texture(grain, world.zx * 0.16).r * 0.3;
 	float pool = smoothstep(0.62 - pools, 0.74 - pools, low);
+	NORMAL = bumpy(NORMAL, VERTEX, UV, 1.0 - pool);
 	vec2 drop = texture(grain, world.xz * 0.9 + vec2(TIME * 0.7, -TIME * 0.5)).rb - 0.5;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(drop.x, 0.0, drop.y, 0.0)).xyz * mix(0.10, 0.05, pool));
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	ALBEDO = texture(pattern, UV).rgb * mix(0.62, 0.42, pool);
-	EMISSION = above * glance * mix(0.22, 0.75, pool);
+	vec3 mirror = above;
+	if (near_on > 0.5) {  // 차 둘레에서는 찍어 둔 풍경이, 멀리서는 하늘빛이 비친다
+		vec3 way = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+		way.y = abs(way.y);
+		mirror = mix(surround(world, way), above, smoothstep(12.0, 45.0, length(VERTEX)));
+	}
+	EMISSION = mirror * glance * mix(0.22, 0.75, pool);
 	ROUGHNESS = mix(0.55, 0.16, pool);
 	SPECULAR = 0.6;
 }")
 		m.set_shader_parameter("pattern", texture("road_" + surface))
+		m.set_shader_parameter("bumps", bumps("road_" + surface))
 		m.set_shader_parameter("grain", texture("grain"))
 		m.set_shader_parameter("pools", {"asphalt": 0.06, "mud": 0.14, "salt": 0.10}.get(surface, 0.0))
 		_materials[id] = m
+	Surround.feed(_materials[id])
 	(_materials[id] as ShaderMaterial).set_shader_parameter("above", Color(str(Daylight.look("")["horizon"])))
 	return _materials[id]
 
