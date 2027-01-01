@@ -2,7 +2,7 @@ extends SceneTree
 ## 참가자가 보낸 시험 기록 zip들을 읽어 4단계 관문과 고칠 곳을 요약한다.
 ## 실행: sh tools/playtest_report.sh 폴더
 
-const COURSES := {"coast": "염전 해안길", "autumn": "단풍 고갯길", "hangang": "한강 도심길", "jeju": "제주 숲길", "coal": "탄광 산길", "neon": "네온 밤거리", "snow": "설원 호숫길"}
+const COURSES := {"coast": "염전 해안길", "autumn": "단풍 고갯길", "hangang": "한강 도심길", "jeju": "제주 숲길", "coal": "탄광 산길", "neon": "네온 밤거리", "snow": "설원 호숫길", "world": "세계 월드투어"}
 const TESTERS_WANTED := 20
 
 var _out: Array[String] = []

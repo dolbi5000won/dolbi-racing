@@ -76,7 +76,7 @@ func show_title() -> void:
 	if not SaveData.championship.is_empty():
 		record = "챔피언십 최고  %d위   %s" % [SaveData.championship["place"], Session.clock(SaveData.championship["time"])]
 	_open("돌비 랠리", [
-		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "일곱 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
+		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "여덟 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
 		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
 		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
 		["드라이브", _pick_mode.bind(Session.Mode.DRIVE), "운전석에 앉아 제한 시간 없이 편하게 달린다.\n굽은 길에서는 알아서 속도를 줄이고, 길이 끝나면 다음 길로 이어진다."],
@@ -265,7 +265,7 @@ func show_result(session: Session, race: Race, note: String) -> void:
 	for row in rows:  # 구간이 많은 길은 두 줄로 나란히 적는다
 		var cells: Array[String] = []
 		for i in range(row, race.splits.size(), rows):
-			cells.append("구간 %d    %.2f초" % [i + 1, race.splits[i]])
+			cells.append("%s    %.2f초" % [race.course.section_name(i), race.splits[i]])
 		lines.append("        ".join(cells))
 	if finished:
 		lines.append("합계    %s" % Session.clock(race.elapsed))
@@ -296,8 +296,8 @@ func _show_final(session: Session) -> void:
 			lines.append(head + "      구간  " + "  ".join(splits))
 			continue
 		lines.append(head)
-		for i in range(0, splits.size(), 9):
-			lines.append(("      구간  " if i == 0 else "                ") + "  ".join(splits.slice(i, i + 9)))
+		for i in range(0, splits.size(), 10):
+			lines.append(("      구간  " if i == 0 else "                ") + "  ".join(splits.slice(i, i + 10)))
 	lines.append("\n합계  %s     재출발 %d번     차량 %s" % [Session.clock(session.total_time()), session.retries, Tuning.cars[session.car]["name"]])
 	_open("챔피언십 최종 %d위" % last["place"], [["메뉴로", quit_asked.emit, ""]], quit_asked.emit, "\n".join(lines))
 

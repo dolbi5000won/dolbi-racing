@@ -24,6 +24,7 @@ var start_distance := 0.0
 var checkpoints: Array[float] = []
 var finish := 0.0
 var dev_splits: Array[float] = []
+var towns: Array = []  # 체크포인트를 지나면 들어서는 도시. 월드투어에만 있다
 
 var _tiles: Dictionary[Vector2i, PackedInt32Array] = {}
 
@@ -41,6 +42,7 @@ static func load_file(path: String) -> Course:
 	c.finish = data.get("finish", 0.0)
 	c.checkpoints.assign(data.get("checkpoints", []))
 	c.dev_splits.assign(data.get("dev_splits", []))
+	c.towns = data.get("towns", [])
 	for seg: Dictionary in data["segments"]:
 		c.length += _segment_length(seg)
 	var count := roundi(c.length / STEP)
@@ -67,6 +69,13 @@ static func load_file(path: String) -> Course:
 		walked += seg_length
 	c.closing_error = pos.length()
 	return c
+
+
+## 결과 화면에 적을 구간 이름. 도시가 있는 길은 그 구간에서 달린 도시의 이름을 쓴다.
+func section_name(index: int) -> String:
+	if towns.is_empty():
+		return "구간 %d" % (index + 1)
+	return "서울" if index == 0 else towns[index - 1]
 
 
 static func _segment_length(seg: Dictionary) -> float:

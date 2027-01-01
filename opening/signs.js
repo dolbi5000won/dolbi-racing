@@ -126,7 +126,7 @@ const ICONS = {
 };
 
 /** 무늬를 따로 그려 얹는다. 파낸 자리로 바탕이 비친다. */
-function icon(g, name, x, y, r, color) {
+export function icon(g, name, x, y, r, color) {
 	const side = Math.ceil(r * 2.4);
 	const c = document.createElement('canvas');
 	c.width = c.height = side;
@@ -138,7 +138,7 @@ function icon(g, name, x, y, r, color) {
 
 // ---- 간판 ----
 
-function backing(g, w, h, shop) {
+export function backing(g, w, h, shop) {
 	const [bg] = shop.colors;
 	g.fillStyle = bg;
 	g.fillRect(0, 0, w, h);
@@ -160,14 +160,14 @@ function backing(g, w, h, shop) {
 	}
 }
 
-const inks = ({ style, colors: [, ink, spot] }, big) => ({
+export const inks = ({ style, colors: [, ink, spot] }, big) => ({
 	board: { color: ink },
 	box: { color: ink },
 	glow: { color: ink, glow: ink, blur: big * 0.22 },
 	neon: { hollow: true, edge: ink, outline: Math.max(4, big * 0.055), glow: ink, blur: big * 0.26 },
 }[style] ?? { color: spot });
 
-function fascia(shop) {
+export function fascia(shop) {
 	return [1000, 176, (g, w, h) => {
 		const [, ink, spot] = shop.colors;
 		backing(g, w, h, shop);
@@ -199,7 +199,7 @@ function fascia(shop) {
 	}];
 }
 
-function blade(shop) {
+export function blade(shop) {
 	return [176, 640, (g, w, h) => {
 		const [, ink, spot] = shop.colors;
 		backing(g, w, h, shop);
@@ -515,12 +515,12 @@ export const FRONT_OF = { cafe: 'tables', eat: 'tables', bar: 'tables', bakery: 
 /** 창에 한 칸에 하나씩 붙이는 글자. */
 export const LETTERS = [...new Set(SHOPS.flatMap((s) => [...(s.film ?? '')]))];
 /** 유리문에 붙이는 종이. */
-const POSTERS = [
+export const POSTERS = [
 	['오늘의', '국밥', RED], ['새로', '나왔어요', YELLOW], ['영업중', '어서오세요', GREEN], ['두 잔에', '한 잔 더', TEAL],
 	['알바', '구해요', WHITE], ['밤참', '됩니다', NAVY], ['가을', '큰잔치', CORAL], ['차돌랠리', '응원해요', ['#1f8f8a', '#fffdf2', '#dedbd0']],
 ];
 
-function poster([top, bottom, [bg, ink, spot]]) {
+export function poster([top, bottom, [bg, ink, spot]]) {
 	return [150, 200, (g, w, h) => {
 		box(g, bg, 0, 0, w, h);
 		box(g, spot, 0, h - 26, w, 26);
@@ -571,7 +571,7 @@ function rallyCar(g, x, y, k, body, dark) {
 	g.restore();
 }
 
-const EXTRAS = {
+export const EXTRAS = {
 	// 키가 큰 그림부터 놓아야 판에 빈자리가 덜 생긴다.
 	ad: [400, 600, (g, w, h) => {
 		const sky = g.createLinearGradient(0, 0, 0, h);

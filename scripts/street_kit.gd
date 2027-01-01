@@ -245,10 +245,7 @@ func _bare_from(row: Array, me: int, n: int) -> float:
 
 func _furnish(lot: Lot) -> void:
 	var r := _rng
-	lot.skin = SKINS.keys()[r.randi() % SKINS.size()]
-	lot.tone = Color(str(SKINS[lot.skin][1][r.randi() % SKINS[lot.skin][1].size()])).srgb_to_linear() * 0.75
-	lot.floors = [3, 4, 4, 5, 5, 6, 7][r.randi() % 7]
-	lot.floor = r.randf_range(3.3, 3.6)
+	_dress(lot)
 	if lot.kind == "screen":
 		lot.skin = "panel"
 		lot.tone = Color("4e5458").srgb_to_linear()
@@ -304,6 +301,30 @@ func _furnish(lot: Lot) -> void:
 	for bay in lot.bays:  # 가게 앞에 세워 둔 입간판
 		if bay["shop"] >= 0 and bay["open"] and r.randf() < 0.42:
 			lot.blades.append({"shop": bay["shop"], "x": bay["from"] + 0.4, "y": kerb + 0.12, "h": r.randf_range(1.45, 1.75), "z": r.randf_range(1.0, 1.7), "power": r.randf_range(0.7, 0.95), "steady": 1.0})
+
+
+## 외벽의 재질과 빛깔, 층수.
+func _dress(lot: Lot) -> void:
+	var r := _rng
+	lot.skin = SKINS.keys()[r.randi() % SKINS.size()]
+	lot.tone = Color(str(SKINS[lot.skin][1][r.randi() % SKINS[lot.skin][1].size()])).srgb_to_linear() * 0.75
+	lot.floors = [3, 4, 4, 5, 5, 6, 7][r.randi() % 7]
+	lot.floor = r.randf_range(3.3, 3.6)
+
+
+## 그 자리에 쓸 간판 그림의 이름. 도시마다 글자가 다른 길에서 바꾼다.
+func _sign_id(id: String, _distance: float) -> String:
+	return id
+
+
+## 그 자리의 가로등 빛깔.
+func _lamp_light(_distance: float) -> Color:
+	return LAMP_LIGHT
+
+
+## 그 자리의 전광판이 보여 줄 첫 광고.
+func _first_ad(_distance: float) -> int:
+	return 0
 
 
 ## 최근에 고른 것은 빼고 고른다.
@@ -396,7 +417,8 @@ func _on_wall(side: int, s: float, y: float) -> Color:
 			continue
 		var d := Vector3(l.x - s, front - side * l.y, l.z - y)
 		lamp += 4.0 * maxf(d.y, 0.0) / pow(d.length_squared() + 1.0, 1.5) * (1.0 if y < l.z else 0.12)
-	return AMBIENT + Color(v.x + lamp * LAMP_LIGHT.r, v.y + lamp * LAMP_LIGHT.g, v.z + lamp * LAMP_LIGHT.b)
+	var hue := _lamp_light(s)
+	return AMBIENT + Color(v.x + lamp * hue.r, v.y + lamp * hue.g, v.z + lamp * hue.b)
 
 
 ## 바닥의 한 점이 받는 빛. offset은 가운데에서 왼쪽으로 잰 거리다.
@@ -412,7 +434,8 @@ func _on_floor(s: float, offset: float) -> Color:
 			continue
 		var d := Vector2(l.x - s, l.y - offset)
 		lamp += 18.0 * l.z / pow(d.length_squared() + l.z * l.z, 1.5)
-	return AMBIENT + Color(v.x + lamp * LAMP_LIGHT.r, v.y + lamp * LAMP_LIGHT.g, v.z + lamp * LAMP_LIGHT.b)
+	var hue := _lamp_light(s)
+	return AMBIENT + Color(v.x + lamp * hue.r, v.y + lamp * hue.g, v.z + lamp * hue.b)
 
 
 ## 큰 가로등은 양쪽에 번갈아 선다. bare의 구간 [시작, 끝]에는 세우지 않고 높이를 0으로 적어 둔다.
@@ -432,7 +455,7 @@ func lights_near(at: Vector3) -> Array:
 	var list: Array = []
 	var first := clampi(roundi((s - lamp_from) / lamp_gap) - 2, 0, _street_lamps.size() - 5)
 	for l in _street_lamps.slice(first, first + 5):
-		list.append([_course.place(l.x, l.y).origin + Vector3.UP * l.z, LAMP_LIGHT.lerp(Color.WHITE, 0.3), 5.0 * smoothstep(58.0, 34.0, absf(l.x - s)) * float(l.z > 0.0)])
+		list.append([_course.place(l.x, l.y).origin + Vector3.UP * l.z, _lamp_light(l.x).lerp(Color.WHITE, 0.3), 5.0 * smoothstep(58.0, 34.0, absf(l.x - s)) * float(l.z > 0.0)])
 	for k in 2:
 		var v := _wide[k][clampi(int(s / CELL), 0, _wide[k].size() - 1)]
 		var bright := maxf(v.x, maxf(v.y, v.z))
@@ -575,7 +598,7 @@ func _bay(lot: Lot, bay: Dictionary) -> void:
 		var ribs := Color("7d8184").srgb_to_linear() * _on_wall(lot.side, middle, 1.5)
 		_part("wall", lot.from).pane(lot.at, Vector4(a, 0.17, b, 3.1), 0.05, Vector4(0, tall, b - a, 0), ribs, Vector4(StreetArt.Wall.RIB, bay["luck"], 0, 0))
 		for n in _rng.randi_range(1, 4):  # 셔터에 붙은 벽보
-			var bill := StreetArt.spot("signs", "poster%d" % (_rng.randi() % 8))
+			var bill := StreetArt.spot("signs", _sign_id("poster%d" % (_rng.randi() % 8), lot.from))
 			var x := a + 0.3 + n * 0.62
 			var y := 1.15 + 0.12 * _rng.randf()
 			if x + 0.5 < b:
@@ -701,7 +724,7 @@ func _big_screen(lot: Lot) -> void:
 	var w := lot.width - 2.0
 	var h := w * 296.0 / 512.0
 	var y := BASE + 0.9
-	_part("screen", lot.from).pane(lot.at, Vector4(1.0, y, 1.0 + w, y + h), 0.45, Vector4(0, h, w, 0), Color(2.3, 2.3, 2.3), Vector4(w, h, lot.luck * 6.0, 0))
+	_part("screen", lot.from).pane(lot.at, Vector4(1.0, y, 1.0 + w, y + h), 0.45, Vector4(0, h, w, 0), Color(2.3, 2.3, 2.3), Vector4(w, h, lot.luck * 6.0, _first_ad(lot.from)))
 	_part("wall", lot.from).block(lot.at, Vector3(0.8, y - 0.2, 0), Vector3(1.2 + w, y + h + 0.2, 0.40), Color(0.010, 0.010, 0.013), Vector4(StreetArt.Wall.PLAIN, 0, 0, 0))
 	_halo(lot.at.translated_local(Vector3(lot.width / 2.0, y + h / 2.0, 0.10)), Vector2(w / 2.0, h / 2.0), 2.4, Color(0.42, 0.26, 0.46), lot.from)
 
@@ -744,29 +767,40 @@ func _name_board(at: Transform3D, text: String, distance: float) -> void:
 
 ## 가로등 기둥과 거기 단 대회 깃발.
 func _lamp_posts() -> void:
-	var steel := Color(0.030, 0.031, 0.034)
 	for lamp in _street_lamps:
-		if lamp.z <= 0.0:
-			continue
-		var side := signf(lamp.y)
-		var foot := _upright(lamp.x, side * lamp_post)
-		var walls := _part("wall", lamp.x)
-		var plain := Vector4(StreetArt.Wall.PLAIN, 0, 0, 0)
-		walls.block(foot, Vector3(-0.09, 0, -0.09), Vector3(0.09, lamp.z + 0.12, 0.09), steel, plain)
-		walls.block(foot, Vector3(-0.17, 0, -0.17), Vector3(0.17, 0.8, 0.17), steel, plain)
-		var reach := side * (lamp_post - lamp_x)  # 왼쪽 등은 오른쪽(+x)으로 뻗는다
-		walls.block(foot, Vector3(minf(0, reach), lamp.z + 0.02, -0.045), Vector3(maxf(0, reach), lamp.z + 0.11, 0.045), steel, plain)
-		walls.block(foot, Vector3(reach - 0.45, lamp.z + 0.02, -0.16), Vector3(reach + 0.45, lamp.z + 0.16, 0.16), steel, plain)
-		var head := foot.translated_local(Vector3(reach, lamp.z, 0))
-		_part("bulb", lamp.x).quad(head * Vector3(-0.38, 0, -0.13), head * Vector3(0.38, 0, -0.13), head * Vector3(0.38, 0, 0.13), head * Vector3(-0.38, 0, 0.13), StreetBatch.WHOLE, LAMP_LIGHT * 8.0)
-		_part("bulb", lamp.x).pane(head, Vector4(-0.38, -0.05, 0.38, 0.02), 0.16, StreetBatch.WHOLE, LAMP_LIGHT * 8.0)
-		_halo(head.translated_local(Vector3(0, -0.05, 0.2)), Vector2(0.3, 0.02), 2.0, Color(1.0, 0.60, 0.26) * 0.8, lamp.x)
-		if side < 0.0 and signs.any(func(s: float) -> bool: return lamp.x > s - 22.0 and lamp.x < s + 1.0):
-			continue  # 깃발이 바로 뒤의 안내판을 가린다
-		var flag := StreetArt.spot("signs", "flag")  # 기둥에 단 대회 깃발
-		for turn: float in [0.0, PI]:
-			var cloth := foot * Transform3D(Basis(Vector3.UP, turn), Vector3(-side * 0.48, 0, 0))
-			_part("sign", lamp.x).pane(cloth, Vector4(-0.34, 3.5, 0.34, 5.38), 0.01, flag, _on_floor(lamp.x, side * lamp_post) * 0.9, flag)
+		if lamp.z > 0.0:
+			_lamp_post(lamp)
+			_flag(lamp)
+
+
+func _lamp_post(lamp: Vector3) -> void:
+	var steel := Color(0.030, 0.031, 0.034)
+	var hue := _lamp_light(lamp.x)
+	var side := signf(lamp.y)
+	var foot := _upright(lamp.x, side * lamp_post)
+	var walls := _part("wall", lamp.x)
+	var plain := Vector4(StreetArt.Wall.PLAIN, 0, 0, 0)
+	walls.block(foot, Vector3(-0.09, 0, -0.09), Vector3(0.09, lamp.z + 0.12, 0.09), steel, plain)
+	walls.block(foot, Vector3(-0.17, 0, -0.17), Vector3(0.17, 0.8, 0.17), steel, plain)
+	var reach := side * (lamp_post - lamp_x)  # 왼쪽 등은 오른쪽(+x)으로 뻗는다
+	walls.block(foot, Vector3(minf(0, reach), lamp.z + 0.02, -0.045), Vector3(maxf(0, reach), lamp.z + 0.11, 0.045), steel, plain)
+	walls.block(foot, Vector3(reach - 0.45, lamp.z + 0.02, -0.16), Vector3(reach + 0.45, lamp.z + 0.16, 0.16), steel, plain)
+	var head := foot.translated_local(Vector3(reach, lamp.z, 0))
+	_part("bulb", lamp.x).quad(head * Vector3(-0.38, 0, -0.13), head * Vector3(0.38, 0, -0.13), head * Vector3(0.38, 0, 0.13), head * Vector3(-0.38, 0, 0.13), StreetBatch.WHOLE, hue * 8.0)
+	_part("bulb", lamp.x).pane(head, Vector4(-0.38, -0.05, 0.38, 0.02), 0.16, StreetBatch.WHOLE, hue * 8.0)
+	_halo(head.translated_local(Vector3(0, -0.05, 0.2)), Vector2(0.3, 0.02), 2.0, Color(1.0, 0.60, 0.26) * 0.8 if hue == LAMP_LIGHT else hue * 0.8, lamp.x)
+
+
+## 기둥에 단 대회 깃발.
+func _flag(lamp: Vector3) -> void:
+	var side := signf(lamp.y)
+	var foot := _upright(lamp.x, side * lamp_post)
+	if side < 0.0 and signs.any(func(s: float) -> bool: return lamp.x > s - 22.0 and lamp.x < s + 1.0):
+		return  # 깃발이 바로 뒤의 안내판을 가린다
+	var flag := StreetArt.spot("signs", _sign_id("flag", lamp.x))
+	for turn: float in [0.0, PI]:
+		var cloth := foot * Transform3D(Basis(Vector3.UP, turn), Vector3(-side * 0.48, 0, 0))
+		_part("sign", lamp.x).pane(cloth, Vector4(-0.34, 3.5, 0.34, 5.38), 0.01, flag, _on_floor(lamp.x, side * lamp_post) * 0.9, flag)
 
 
 ## 건널목의 가로형 신호등. 경기 날이라 양쪽 모두 푸른불이다.
@@ -799,6 +833,9 @@ func _bus_stops() -> void:
 		at.origin.y += kerb
 		var walls := _part("wall", s)
 		var signs := _part("sign", s)
+		var ad_id := _sign_id("ad", s)
+		var route := StreetArt.spot("signs", _sign_id("route", s))
+		var stop := StreetArt.spot("signs", _sign_id("stop", s))
 		for x: float in [-2.3, 0.0, 2.3]:
 			walls.block(at, Vector3(x - 0.05, 0, -0.75), Vector3(x + 0.05, 2.55, -0.65), steel)
 		walls.block(at, Vector3(-2.6, 2.55, -0.9), Vector3(2.6, 2.66, 0.9), steel)
@@ -806,11 +843,11 @@ func _bus_stops() -> void:
 		_part("bulb", s).quad(at * Vector3(-2.2, 2.54, -0.2), at * Vector3(2.2, 2.54, -0.2), at * Vector3(2.2, 2.54, 0.0), at * Vector3(-2.2, 2.54, 0.0), StreetBatch.WHOLE, Color(1.0, 0.95, 0.86) * 4.0)
 		for turn: float in [0.0, PI]:  # 오가는 차가 모두 보게 양면이다
 			var ad := at.translated_local(Vector3(2.45, 0, 0.05)) * Transform3D(Basis(Vector3.UP, PI / 2.0 + turn), Vector3.ZERO)
-			signs.pane(ad, Vector4(-0.62, 0.45, 0.62, 2.30), 0.09, StreetArt.spot("signs", "ad"), Color(1.7, 1.7, 1.7), StreetArt.spot("signs", "ad"))
-			_halo(ad.translated_local(Vector3(0, 1.4, 0.10)), Vector2(0.6, 0.9), 1.0, StreetArt.mean("signs", "ad") * 0.35, s)
+			signs.pane(ad, Vector4(-0.62, 0.45, 0.62, 2.30), 0.09, StreetArt.spot("signs", ad_id), Color(1.7, 1.7, 1.7), StreetArt.spot("signs", ad_id))
+			_halo(ad.translated_local(Vector3(0, 1.4, 0.10)), Vector2(0.6, 0.9), 1.0, StreetArt.mean("signs", ad_id) * 0.35, s)
 		walls.block(at, Vector3(2.37, 0.35, -0.62), Vector3(2.53, 2.40, 0.72), steel)
-		signs.pane(at, Vector4(-1.6, 1.75, -0.2, 2.35), -0.60, StreetArt.spot("signs", "route"), Color(3.0, 3.0, 3.0), StreetArt.spot("signs", "route"))
-		signs.pane(at, Vector4(-1.4, 2.68, 1.4, 3.10), 0.80, StreetArt.spot("signs", "stop"), Color(1.6, 1.6, 1.6), StreetArt.spot("signs", "stop"))
+		signs.pane(at, Vector4(-1.6, 1.75, -0.2, 2.35), -0.60, route, Color(3.0, 3.0, 3.0), route)
+		signs.pane(at, Vector4(-1.4, 2.68, 1.4, 3.10), 0.80, stop, Color(1.6, 1.6, 1.6), stop)
 
 
 ## 스스로 빛나는 화살 표지판. turn이 +면 왼쪽을 가리킨다.

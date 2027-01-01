@@ -24,6 +24,7 @@ const MOODS := {
 ## 가게와 가로등이 밝히는 거리의 밤. 거리의 빛은 StreetKit이 그리고, 달빛은 쓰지 않는다(energy 0).
 const STREET_NIGHTS := {
 	"neon": {"top": "17111d", "horizon": "4a3a46", "ground": "0c0a12", "energy": 0.0, "ambient": "8a7c9c", "ambient_energy": 0.30, "fog": 0.0034, "cloud": 1.0},
+	"world": {"top": "100f20", "horizon": "433a50", "ground": "0c0a12", "energy": 0.0, "ambient": "8a7c9c", "ambient_energy": 0.30, "fog": 0.0017, "wet_fog": 0.0026, "cloud": 1.0},
 	"hangang": {"top": "0a0d1f", "horizon": "3b3350", "ground": "0c0a12", "energy": 0.0, "ambient": "8a7c9c", "ambient_energy": 0.30, "fog": 0.0007, "wet_fog": 0.0019},
 }
 const NAMES := {"day": "맑은 낮", "night": "밤", "rain": "비 오는 날", "rain_night": "비 오는 밤"}

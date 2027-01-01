@@ -56,15 +56,17 @@ const PLAIN_VERTEX := "void vertex() {
 " + UNPACK + "}
 "
 
-static var _book: Dictionary
+static var _books: Dictionary[String, Dictionary] = {}
+## 쓸 간판 그림 묶음: neon은 네온 밤거리와 한강, world는 도시마다 글자가 다른 월드투어. 풍경을 만들기 전에 정한다.
+static var edition := "neon"
 static var _trees: Dictionary[int, ArrayMesh] = {}
 
 
-## 간판과 가게 안 그림의 자리와 빛깔(config/neon_signs.json). tools/bake_signs.mjs가 만든다.
+## 간판과 가게 안 그림의 자리와 빛깔(config/neon_signs.json, world_signs.json). tools/bake_signs.mjs가 만든다.
 static func book() -> Dictionary:
-	if _book.is_empty():
-		_book = Tuning.read_json("res://config/neon_signs.json")
-	return _book
+	if not _books.has(edition):
+		_books[edition] = Tuning.read_json("res://config/%s_signs.json" % edition)
+	return _books[edition]
 
 
 static func spot(sheet: String, id: String) -> Vector4:
@@ -240,7 +242,7 @@ static func room_kinds() -> Dictionary:
 
 ## 불이 켜진 간판. extra는 그림의 가장자리로, 넘치는 자리는 가장자리 색으로 채운다. 빛깔의 a가 1보다 작으면 이따금 깜빡인다.
 static func sign_board() -> Material:
-	return _keep("sign", "render_mode unshaded, shadows_disabled;
+	return _keep("sign_" + edition, "render_mode unshaded, shadows_disabled;
 uniform sampler2D signs : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 varying flat float steady;
 " + HEAD + "void vertex() {
@@ -252,21 +254,23 @@ void fragment() {
 	float beat = rnd(vec2(floor(TIME * 13.0), steady * 91.0));
 	c *= mix(1.0, 0.35, step(steady, 0.99) * step(0.80, beat) * step(0.55, fract(TIME * 0.11 + steady * 7.0)));
 	ALBEDO = develop(c);
-" + AIR + "}", {"signs": SurfaceArt.texture("neon_signs")})
+" + AIR + "}", {"signs": SurfaceArt.texture(edition + "_signs")})
 
 
-## 건물에 단 큰 전광판. 몇 초마다 다음 광고로 넘어간다. extra는 [너비, 높이, 씨앗].
+## 건물에 단 큰 전광판. 몇 초마다 다음 광고로 넘어간다. extra는 [너비, 높이, 씨앗, 첫 광고].
 static func screen() -> Material:
-	if _has("screen"):
-		return SurfaceArt._materials["street_screen"]
+	var id := "screen_" + edition
+	if _has(id):
+		return SurfaceArt._materials["street_" + id]
 	var spots := PackedVector4Array()
-	for id: String in book()["screens"]:
-		spots.append(spot("screens", id))
-	return _keep("screen", "render_mode unshaded, shadows_disabled;
+	for name: String in book()["screens"]:
+		spots.append(spot("screens", name))
+	var turns := spots.size() if edition == "neon" else 3  # 월드투어에서는 그 도시의 광고 세 장만 돌아간다
+	return _keep(id, "render_mode unshaded, shadows_disabled;
 uniform sampler2D ads : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform vec4 ad_at[%d];
 " % spots.size() + HEAD + PLAIN_VERTEX + "vec3 ad(float n, vec2 p, vec2 dx, vec2 dy) {
-	vec4 r = ad_at[int(mod(n, %d.0))];
+	vec4 r = ad_at[int(extra.w + 0.5) + int(mod(n, %d.0))];
 	return ink(textureGrad(ads, mix(r.xy, r.zw, clamp(p, 0.003, 0.997)), dx * (r.zw - r.xy), dy * (r.zw - r.xy)).rgb);
 }
 void fragment() {
@@ -282,7 +286,7 @@ void fragment() {
 	float rim = min(min(UV.x, extra.x - UV.x), min(UV.y, extra.y - UV.y));
 	c = (c + 0.004) * light * mix(dots, 1.0, smoothstep(0.02, 0.05, max(w.x, w.y))) * step(0.12, rim);
 	ALBEDO = develop(c);
-" % spots.size() + AIR + "}", {"ads": SurfaceArt.texture("neon_screens"), "ad_at": spots})
+" % turns + AIR + "}", {"ads": SurfaceArt.texture(edition + "_screens"), "ad_at": spots})
 
 
 ## 간판 둘레의 벽과 공기에 번진 빛. uv는 가운데에서 잰 미터, extra는 [간판의 반 너비, 반 높이, 번지는 거리].
@@ -347,6 +351,7 @@ void fragment() {
 ## 밤의 건물과 소품(MeshBatch). 거리의 불빛은 아래층에만 닿고, 창문은 방마다 켜지고 꺼진다. 먼 창문은 고르게 섞여 자글거리지 않는다.
 ## 면의 uv.x: 0 맨 벽, 1 층마다 한 줄인 유리창, 2 조명을 비추는 명소와 다리, 3 유리 외벽, 4 아파트 벽, 5 매끈한 금속판, 6 스스로 빛나는 안내판,
 ## 7 푸른 조명을 비추는 탑, 8 금빛 유리 외벽.
+## 9 제 빛깔대로 조명을 비추는 세계의 명소, 11 스스로 빛나는 것. 이 둘은 uv.y가 밝기다.
 static func mass() -> Material:
 	return _keep("mass", "render_mode unshaded, shadows_disabled, cull_disabled;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
@@ -356,7 +361,7 @@ varying flat float row;
 varying flat float who;
 void vertex() {
 	light = ink(COLOR.rgb);
-	extra = vec4(UV.x, 0.0, 0.0, 0.0);
+	extra = vec4(UV, 0.0, 0.0);
 	world = VERTEX;
 	face = NORMAL;
 	curve = NORMAL;
@@ -382,7 +387,15 @@ void fragment() {
 	vec3 ray = normalize(world - CAMERA_POSITION_WORLD);
 	float glance = 0.05 + 0.95 * pow(1.0 - abs(dot(ray, n)), 5.0);
 	vec3 dark_glass = vec3(0.005, 0.006, 0.010) + haze_low * 0.5 * glance + vec3(0.05, 0.03, 0.02) * low;
-	if (kind > 7.5 || (kind > 2.5 && kind < 3.5)) {
+	if (kind > 10.5) {
+		c = light * extra.y;
+	} else if (kind > 8.5) {
+		// 조명은 아래의 앞쪽에서 비춘다. 면의 방향에 따라 밝기가 갈려 밤에도 덩어리가 읽힌다.
+		if (dot(n, ray) > 0.0) n = -n;
+		float lamp = 0.5 + 0.5 * dot(vec3(abs(n.x), n.y, abs(n.z)), normalize(vec3(0.82, -0.42, 0.50)));
+		float fill = 0.5 + 0.5 * dot(n, normalize(vec3(-0.70, 0.10, 0.50)));
+		c = light * (vec3(1.0, 0.80, 0.54) * pow(lamp, 2.6) * 0.85 * mix(1.25, 0.72, smoothstep(0.0, 70.0, world.y)) + vec3(0.26, 0.34, 0.62) * fill * 0.16 + 0.015) * mix(0.72, 1.12, stain) * extra.y;
+	} else if (kind > 7.5 || (kind > 2.5 && kind < 3.5)) {
 		vec2 cell = vec2(across / 1.6, world.y / 3.6);
 		vec2 w = max(fwidth(cell), vec2(0.0005));
 		float frame = max(bands(cell.x, 1.0, 0.07, w.x) * 0.75, bands(cell.y, 1.0, 0.20, w.y));

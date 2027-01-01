@@ -8,6 +8,8 @@ const PLAZA := Vector2(46, 28)  # 명소가 들어서는 빈터의 너비와 깊
 ## 명소가 들어서는 빈터 [길을 따라간 거리, 왼쪽이면 1]. 어느 명소가 어디에 설지는 판마다 다르다.
 const PLAZAS := [[238.0, -1], [470.0, 1], [905.0, 1], [1130.0, -1], [1540.0, 1], [1876.0, -1], [2205.0, 1], [2470.0, -1]]
 
+var sites: Array = PLAZAS
+var plaza := PLAZA
 var _order: Array = []  # 빈터마다 세울 명소의 번호
 var _sites: Array = []  # 명소마다 [가운데, 반지름]
 var _show := MeshBatch.new()  # 불을 밝힌 명소
@@ -59,10 +61,10 @@ func _lay_out(side: int) -> void:
 	var c := _course
 	var run := _walk_along(side)
 	var kept: Array = []
-	for n in PLAZAS.size():
-		if PLAZAS[n][1] == side:
-			var middle := _walked(run, PLAZAS[n][0])
-			kept.append([middle - PLAZA.x / 2.0, middle + PLAZA.x / 2.0, "plaza", n])
+	for n in sites.size():
+		if sites[n][1] == side:
+			var middle := _walked(run, sites[n][0])
+			kept.append([middle - plaza.x / 2.0, middle + plaza.x / 2.0, "plaza", n])
 	for bend: Vector2 in _tight_bends():  # 급한 코너의 바깥쪽, 달려오는 차의 정면
 		if signf(bend.y) != side:
 			var middle := _walked(run, bend.x + absf(bend.y) * acos(absf(bend.y) / (absf(bend.y) + front)))
@@ -93,11 +95,16 @@ func _landmarks() -> Array:
 	]
 
 
+## 빈터마다 세울 명소의 번호.
+func _deal() -> Array:
+	return _shuffled(range(sites.size()))
+
+
 ## 빈터: 안쪽을 건물로 막고 가운데에 명소를 세운다.
 func _plaza(lot: Lot) -> void:
 	var at := lot.at
 	var w := lot.width
-	var deep := PLAZA.y
+	var deep := plaza.y
 	# 뒤와 옆의 건물
 	var walls := _part("wall", lot.from)
 	var x := 0.0
@@ -118,11 +125,11 @@ func _plaza(lot: Lot) -> void:
 		floor.wash(at * Vector3(0, kerb, z0), at * Vector3(w, kerb, z0), at * Vector3(w, kerb, z1), at * Vector3(0, kerb, z1), Vector4(100, -z1, 100 + w, -z0),
 			dim if k == 0 else bright, dim if k == 0 else bright, dim if k == 3 else bright, dim if k == 3 else bright, Vector4(10000, StreetArt.Floor.PAVING, 0, 0))
 	if _order.is_empty():
-		_order = _shuffled(range(PLAZAS.size()))
+		_order = _deal()
 	var mark: Array = _landmarks()[_order[lot.site]]
 	var middle := at.translated_local(Vector3(w / 2.0, kerb, -maxf(mark[1] - 2.2, 8.0)))
 	mark[2].call(middle)
-	placed.append([mark[0], PLAZAS[lot.site][0]])
+	placed.append([mark[0], sites[lot.site][0]])
 	_sites.append([middle.origin, mark[1]])
 	_name_board(at.translated_local(Vector3(6.0 if lot.side > 0 else w - 6.0, 0, 1.6)), mark[0], lot.from)
 	for side: float in [2.6, w - 2.6]:  # 빈터 안쪽의 나무

@@ -135,18 +135,19 @@ func _on_counted(number: int) -> void:
 
 ## 경기에서는 더해진 시간을, 혼자 달릴 때는 최고 기록과의 차이를 보여 준다.
 func _on_checkpoint(index: int, bonus: float) -> void:
+	var town := "" if race.course.towns.is_empty() else str(race.course.towns[index]) + "  "  # 막 들어선 도시
 	if race.timed:
-		_say("+%.1f초" % bonus, YELLOW, 1.6)
+		_say("%s+%.1f초" % [town, bonus], YELLOW, 2.2 if town else 1.6)
 		return
 	var best: Dictionary = SaveData.best.get(SaveData.record_id(race.course.id), {})
 	if best.is_empty():
-		_say(Session.clock(race.elapsed), YELLOW, 1.6)
+		_say(town + Session.clock(race.elapsed), YELLOW, 1.6)
 		return
 	var target := 0.0
 	for i in index + 1:
 		target += float(best["splits"][i])
 	var gap := race.elapsed - target
-	_say("%+.2f초" % gap, LEVEL_COLORS[1] if gap < 0.0 else RED, 1.6)
+	_say("%s%+.2f초" % [town, gap], LEVEL_COLORS[1] if gap < 0.0 else RED, 1.6)
 
 
 func _on_ended(finished: bool) -> void:

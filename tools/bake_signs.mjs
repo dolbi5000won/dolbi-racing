@@ -2,6 +2,7 @@
 //
 //   node tools/bake_signs.mjs
 //
+// 세계 월드투어의 도시별 간판(tools/world_shops.js)도 함께 굽는다: world_signs.png, world_screens.png, config/world_signs.json
 // 만드는 것: assets/textures/neon_signs.png, neon_rooms.png, neon_screens.png, neon_leaves.png과 그림마다 자리와 빛깔을 적은 config/neon_signs.json
 // 글씨는 이 컴퓨터에 깔린 글꼴로 쓴다. 먼저 opening 폴더에서 npm install을 한 번 해야 한다.
 import { spawn } from 'node:child_process';
@@ -21,9 +22,10 @@ const PAGE = /* html */`<!doctype html>
 <meta charset="utf-8">
 <script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js" } }</script>
 <script type="module">
-import { FONTS, pack, write } from '/draw.js';
+import { FONTS, pack, stack, write } from '/draw.js';
 import { dice } from '/kit.js';
-import { FRONT_KINDS, FRONT_OF, LETTERS, POSTER_COUNT, ROOM_KINDS, SHOPS, makeRooms, makeSigns } from '/signs.js';
+import { EXTRAS, FRONT_KINDS, FRONT_OF, LETTERS, POSTERS, POSTER_COUNT, ROOM_KINDS, SHOPS, backing, blade, fascia, icon, inks, makeRooms, makeSigns, poster } from '/signs.js';
+import { CITIES, WORLD_SHOPS } from '/world_shops.js';
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 const fade = (g, w, h, top, bottom) => {
@@ -164,6 +166,84 @@ function makeLeaves() {
 	return sheet;
 }
 
+// ---- 세계 월드투어 ----
+
+/** 로마자와 키릴 글자의 세로 간판은 글자를 눕혀 쓰고, 한자와 가나는 한 글자씩 쌓아 쓴다. */
+function worldBlade(shop) {
+	if (shop.city === undefined || ['shanghai', 'tokyo'].includes(shop.city)) return blade(shop);
+	return [176, 640, (g, w, h) => {
+		const [, ink, spot] = shop.colors;
+		backing(g, w, h, shop);
+		const lit = shop.style === 'neon' || shop.style === 'glow';
+		g.strokeStyle = g.fillStyle = spot;
+		if (shop.style === 'neon') {
+			[g.shadowColor, g.shadowBlur, g.lineWidth] = [spot, 20, 5];
+			g.strokeRect(11, 11, w - 22, h - 22);
+			g.shadowBlur = 0;
+		} else for (const y of [0, h - 10]) g.fillRect(0, y, w, 10);
+		icon(g, shop.icon, w / 2, 78, 48, lit || shop.style === 'box' ? spot : ink);
+		g.translate(w / 2, 142 + (h - 168) / 2);
+		g.rotate(Math.PI / 2);
+		write(g, shop.tall, 0, 0, h - 172, 128, shop.font, inks(shop, 110));
+		if (shop.style === 'neon') write(g, shop.tall, 0, 0, h - 172, 128, shop.font, { hollow: true, edge: 'rgba(255,255,255,0.85)', outline: 2 });
+	}];
+}
+const ALL = [...SHOPS, ...WORLD_SHOPS];
+function makeWorldSigns() {
+	const drawings = {};
+	ALL.forEach((shop, i) => { drawings['fascia' + i] = fascia(shop); });
+	ALL.forEach((shop, i) => { drawings['blade' + i] = worldBlade(shop); });
+	for (const [id, city] of Object.entries(CITIES)) {
+		drawings['ad-' + id] = [400, 600, (g, w, h) => {
+			const [title, line, top, bottom, ink, mark] = city.ads[0];
+			fade(g, w, h, top, bottom);
+			icon(g, mark, w / 2, 190, 110, ink);
+			write(g, title, w / 2, 390, w - 40, 110, city.font, { color: ink });
+			write(g, line, w / 2, 500, w - 50, 44, city.font, { color: '#ffffff' });
+		}];
+	}
+	drawings.cans = EXTRAS.cans;
+	for (const [id, city] of Object.entries(CITIES)) {
+		drawings['flag-' + id] = [190, 520, (g, w, h) => {
+			g.fillStyle = city.flag;
+			g.fillRect(0, 0, w, h);
+			g.fillStyle = '#dedbd0';
+			g.fillRect(0, h * 0.72, w, h * 0.28);
+			icon(g, 'star', w / 2, 84, 56, '#fffdf2');
+			g.fillStyle = '#14181d';
+			for (let i = 0; i < 10; i++) for (let k = 0; k < 2; k++) if ((i + k) % 2) g.fillRect(i * 19, h * 0.72 + k * 19, 19, 19);
+			write(g, '07', w / 2, h * 0.9, w - 40, 66, FONTS.head, { color: '#14181d' });
+			g.translate(w / 2, 256);
+			if (['seoul', 'shanghai', 'tokyo'].includes(id)) stack(g, { seoul: '서울', shanghai: '上海', tokyo: '東京' }[id], 0, -98, w - 50, 200, city.font, { color: '#fffdf2' });
+			else {
+				g.rotate(Math.PI / 2);
+				write(g, city.ads[0][0], 0, 0, 220, 110, city.font, { color: '#fffdf2' });
+			}
+		}];
+	}
+	for (const [id, city] of Object.entries(CITIES)) drawings['route-' + id] = [400, 180, (g, w, h) => {
+		g.fillStyle = '#050708';
+		g.fillRect(0, 0, w, h);
+		city.route.forEach((t, i) => write(g, t, w / 2, 34 + i * 56, w - 50, 42, city.font, { color: i ? '#ffb52e' : '#7cf07a' }));
+	}];
+	for (const [id, city] of Object.entries(CITIES)) drawings['stop-' + id] = [400, 90, (g, w, h) => {
+		g.fillStyle = city.flag;
+		g.fillRect(0, 0, w, h);
+		write(g, city.stop, w / 2, h / 2, w - 40, 60, city.font);
+	}];
+	POSTERS.forEach((p, i) => { drawings['poster' + i] = poster(p); });
+	return [pack(8192, 8192, drawings), Object.keys(drawings)];
+}
+const makeWorldScreens = () => pack(2080, 2128, Object.fromEntries(Object.values(CITIES).flatMap((city) => city.ads.map((ad) => [ad, city.font])).map(([[title, line, top, bottom, ink, mark], font], i) => ['screen' + i, [512, 296, (g, w, h) => {
+	fade(g, w, h, top, bottom);
+	g.globalAlpha = 0.22;
+	for (let k = 0; k < 9; k++) { g.fillStyle = k % 2 ? '#ffffff' : ink; circle(g, (k * 137 + i * 61) % w, 110 + (k * 83) % 120, 8 + (k * 29) % 42); }
+	g.globalAlpha = 1;
+	icon(g, mark, w / 2, 178, 54, ink);
+	write(g, title, w / 2, 64, w - 44, 104, font, { color: ink, outline: 12, edge: 'rgba(8,4,16,0.85)' });
+	write(g, line, w / 2, 262, w - 70, 40, font, { color: '#ffffff', outline: 7, edge: 'rgba(8,4,16,0.85)' });
+}]])));
+
 const save = async (name, canvas, scale) => {
 	const small = document.createElement('canvas');
 	[small.width, small.height] = [canvas.width * scale, canvas.height * scale];
@@ -188,19 +268,29 @@ const sheets = {
 	rooms: [makeRooms(), 0.75, [...ROOM_KINDS, ...FRONT_KINDS.map((k) => 'front-' + k)]],
 	screens: [makeScreens(), 1, ADS.map((_, i) => 'screen' + i)],
 };
-const book = { shops: SHOPS.map(({ name, room, film, style, colors, upstairs }) => ({ name, room, front: 'front-' + FRONT_OF[room], style, colors, film: film ?? '', upstairs })) };
+const shelf = (shops) => shops.map(({ city, name, room, film, style, colors, upstairs }) => ({ ...(city && { city }), name, room, front: 'front-' + FRONT_OF[room], style, colors, film: film ?? '', upstairs }));
+const entry = (sheet, name) => {
+	// rect는 그림에서의 자리 [왼쪽, 위, 오른쪽, 아래] (0~1), light는 그림이 내는 빛의 평균 색(선형)이다.
+	const [left, bottom, right, top] = sheet.rect(name);
+	return [name, { rect: round([left, 1 - top, right, 1 - bottom], 5), light: round(sheet.mean(name), 3) }];
+};
+const book = { shops: shelf(SHOPS) };
 for (const [id, [sheet, scale, names]] of Object.entries(sheets)) {
 	await save('neon_' + id + '.png', sheet.canvas, scale);
-	// rect는 그림에서의 자리 [왼쪽, 위, 오른쪽, 아래] (0~1), light는 그림이 내는 빛의 평균 색(선형)이다.
-	book[id] = Object.fromEntries(names.map((name) => {
-		const [left, bottom, right, top] = sheet.rect(name);
-		return [name, { rect: round([left, 1 - top, right, 1 - bottom], 5), light: round(sheet.mean(name), 3) }];
-	}));
+	book[id] = Object.fromEntries(names.map((name) => entry(sheet, name)));
 }
 await save('neon_leaves.png', makeLeaves(), 0.5);
 const lines = (table) => '{\\n' + Object.entries(table).map(([k, v]) => '\\t\\t' + JSON.stringify(k) + ': ' + JSON.stringify(v)).join(',\\n') + '\\n\\t}';
-await post('neon_signs.json', '{\\n\\t"shops": [\\n' + book.shops.map((s) => '\\t\\t' + JSON.stringify(s)).join(',\\n') + '\\n\\t],\\n'
-	+ Object.keys(sheets).map((id) => '\\t"' + id + '": ' + lines(book[id])).join(',\\n') + '\\n}\\n');
+const bind = (name, book, ids) => post(name, '{\\n\\t"shops": [\\n' + book.shops.map((s) => '\\t\\t' + JSON.stringify(s)).join(',\\n') + '\\n\\t],\\n'
+	+ ids.map((id) => '\\t"' + id + '": ' + lines(book[id])).join(',\\n') + '\\n}\\n');
+await bind('neon_signs.json', book, Object.keys(sheets));
+
+const [worldSigns, worldNames] = makeWorldSigns();
+const worldScreens = makeWorldScreens();
+await save('world_signs.png', worldSigns.canvas, 0.5);
+await save('world_screens.png', worldScreens.canvas, 1);
+await bind('world_signs.json', { shops: shelf(ALL), signs: Object.fromEntries(worldNames.map((name) => entry(worldSigns, name))), rooms: book.rooms,
+	screens: Object.fromEntries(Array.from({ length: 27 }, (_, i) => entry(worldScreens, 'screen' + i))) }, ['signs', 'rooms', 'screens']);
 await fetch('/done', { method: 'POST' });
 </script>`;
 
@@ -218,7 +308,7 @@ const server = createServer(async (request, response) => {
 		const body = Buffer.concat(parts);
 		if (path === '/done') finish.done();
 		else if (path === '/fail') finish.fail(new Error(body.toString()));
-		else if (/^\/save\/neon_[a-z]+\.(png|json)$/.test(path)) {
+		else if (/^\/save\/(neon|world)_[a-z]+\.(png|json)$/.test(path)) {
 			const name = path.slice(6);
 			writeFileSync(join(PLACES[extname(name).slice(1)], name), body);
 			console.log(`${name} (${(body.length / 1024).toFixed(0)} KB)`);
@@ -230,8 +320,8 @@ const server = createServer(async (request, response) => {
 		response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
 		return;
 	}
-	const file = normalize(join(OPENING, path));
-	if (!file.startsWith(OPENING) || !existsSync(file) || extname(file) !== '.js') {
+	const file = path === '/world_shops.js' ? join(ROOT, 'tools/world_shops.js') : normalize(join(OPENING, path));
+	if (!(file.startsWith(OPENING) || path === '/world_shops.js') || !existsSync(file) || extname(file) !== '.js') {
 		response.writeHead(404).end();
 		return;
 	}

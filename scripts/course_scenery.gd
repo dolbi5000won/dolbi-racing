@@ -53,11 +53,13 @@ var _rows := 0
 ## checkpoints를 끄면 길에 체크포인트 문을 세우지 않는다. 드라이브에서 쓴다.
 static func create(parent: Node3D, course: Course, luck_seed: int, checkpoints := true) -> CourseScenery:
 	var s: CourseScenery
+	StreetArt.edition = "world" if course.scenery == "world" else "neon"
 	match course.scenery:
 		"coast": s = CoastScenery.new()
 		"hangang": s = CityNight.new() if Daylight.is_dark() else CityScenery.new()
 		"neon": s = NeonScenery.new()
 		"snow": s = SnowScenery.new()
+		"world": s = WorldScenery.new()
 		_: s = MountainScenery.new()
 	s._parent = parent
 	s._course = course

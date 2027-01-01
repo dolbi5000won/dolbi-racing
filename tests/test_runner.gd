@@ -14,8 +14,8 @@ func _ready() -> void:
 	SaveData.enabled = false
 	Tuning.load_all(false)
 	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
-		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky, "opening": _suite_opening, "neon": _suite_neon, "snow": _suite_snow, "night": _suite_city_night, "gate": _suite_gate, "film": _suite_film}
-	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0, "neon": 80.0, "snow": 86.0}
+		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky, "opening": _suite_opening, "neon": _suite_neon, "snow": _suite_snow, "world": _suite_world, "night": _suite_city_night, "gate": _suite_gate, "film": _suite_film}
+	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0, "neon": 80.0, "snow": 86.0, "world": 494.0}
 	for i in Session.COURSES.size():
 		var id: String = Session.COURSES[i]["id"]
 		suites["race_" + id] = _suite_race.bind(i, targets[id])
@@ -24,7 +24,7 @@ func _ready() -> void:
 		suites["rain_" + id] = _suite_drive_road.bind(i, "rain")
 		suites["easy_" + id] = _suite_easy_drive.bind(i, "day")
 		suites["easyrain_" + id] = _suite_easy_drive.bind(i, "rain")
-		if id == "hangang":  # 길이 길어서 한 번씩 따로 돌린다
+		if id in ["hangang", "world"]:  # 길이 길어서 한 번씩 따로 돌린다
 			for luck in 3:
 				suites["novice_%s_%d" % [id, luck + 1]] = _suite_novice.bind(i, [luck], [0.8])
 		else:
@@ -203,7 +203,7 @@ func _suite_flow() -> void:
 	await _run(0.2)
 	_check("챔피언십: 고른 차와 변속으로 1코스 출발", game._race.course.id == "coast" and Tuning.selected == "nalchi"
 		and game._car.manual and game._race.position == 15)
-	var places: Array[int] = [9, 7, 5, 4, 3, 3, 2]
+	var places: Array[int] = [9, 7, 5, 4, 3, 3, 3, 2]
 	for i in places.size():
 		while game._race.phase == Race.Phase.COUNTDOWN:
 			await get_tree().physics_frame
@@ -219,7 +219,7 @@ func _suite_flow() -> void:
 			_press(game, "다음 코스: " + Session.COURSES[i + 1]["name"])
 			await _run(0.1)
 	_press(game, "최종 결과")
-	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("설원 호숫길") and SaveData.championship["place"] == 2)
+	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("세계 월드투어") and SaveData.championship["place"] == 2)
 	_check("챔피언십: 구간이 많은 길이 있어도 결과가 화면에 다 들어감", _overflow(game) == "", _overflow(game))
 	_press(game, "메뉴로")
 	await _run(0.1)
@@ -519,7 +519,7 @@ func _suite_race(course: int, target: float) -> void:
 	_car.steer_input = 0.0
 	_car.throttle = 0.0
 	_car.brake = 0.0
-	await _run(40.0)
+	await _run(maxf(40.0, Tuning.time_for(race.course.dev_splits[0]) + 5.0))
 	_check("%s: 가만히 있으면 시간 초과" % label, race.phase == Race.Phase.TIME_UP and race.position == 15, "%.1f초" % race.elapsed)
 
 
@@ -1068,7 +1068,7 @@ func _test_neon_skies(course: int) -> void:
 ## 설원 호숫길: 눈과 얼음의 재질, 호수 거울, 숲 그림자, 차 밑 그늘, 전조등 빛줄기, 바퀴 자국과 눈 알갱이.
 func _suite_snow() -> void:
 	var course := Session.find("snow")
-	_check("설원 호숫길: 일곱째이자 마지막 코스", course == 6 and Session.COURSES.size() == 7)
+	_check("설원 호숫길: 일곱째 코스", course == 6)
 	var session := Session.new()
 	session.course = course
 	var got := {}
@@ -1113,8 +1113,47 @@ func _suite_snow() -> void:
 
 
 ## 간판과 가게 안 그림: 지어낸 상호만 쓰고, 그림 판에서의 자리가 모두 맞아야 한다.
-func _test_neon_signs() -> void:
-	var data := Tuning.read_json("res://config/neon_signs.json")
+## 세계 월드투어: 도시마다 제 나라 글자의 간판과 명소가 2km 안에 서고, 명소는 길과 서로를 침범하지 않는다.
+func _suite_world() -> void:
+	var course := Session.find("world")
+	_check("월드투어: 여덟째이자 마지막 코스", course == 7 and Session.COURSES.size() == 8)
+	var c := Course.load_file(Session.COURSES[course]["path"])
+	_check("월드투어: 도시마다 2km", c.checkpoints.size() == 9 and range(9).all(func(i: int) -> bool: return c.checkpoints[i] == 2000.0 * (i + 1)) and c.towns == ["상하이", "모스크바", "로마", "파리", "런던", "뉴욕", "LA", "도쿄", "다시 서울"], str(c.checkpoints))
+	_test_neon_signs("world")
+	var homes := {}
+	for seed in [3, 8]:
+		Daylight.choose("night")
+		var root := Node3D.new()
+		add_child(root)
+		var s := CourseScenery.create(root, c, seed)
+		var count := {}
+		var bad := []
+		var feet := s.footprints()
+		for i in s.placed.size():
+			var city := WorldScenery.city_at(s.placed[i][1])
+			count[city] = count.get(city, 0) + 1
+			if seed == 8 and homes.get(s.placed[i][0], city) != city:
+				bad.append("%s 도시가 바뀜" % s.placed[i][0])
+			homes[s.placed[i][0]] = city
+		for i in feet.size():
+			for p in c.points:
+				if Vector2(p.x - feet[i][0].x, p.z - feet[i][0].z).length() < feet[i][1] * 0.85 + c.half_width:
+					bad.append("%s 길을 막음" % s.placed[i][0])
+					break
+			for j in i:
+				if Vector2(feet[i][0].x - feet[j][0].x, feet[i][0].z - feet[j][0].z).length() < (feet[i][1] + feet[j][1]) * 0.8:
+					bad.append("%s와 %s 겹침" % [s.placed[i][0], s.placed[j][0]])
+		_check("월드투어 %d: 도시마다 명소가 넷 넘게 섬" % seed, count.size() == 9 and count.values().all(func(n: int) -> bool: return n >= 4), str(count))
+		_check("월드투어 %d: 명소가 제 도시에 있고 길과 서로를 피함" % seed, bad.is_empty() and feet.size() <= s.placed.size(), str(bad))
+		root.free()
+	Daylight.choose("day")
+	await _test_neon_street(c)
+	var skies: Array = Session.COURSES[course]["skies"].keys()
+	_check("월드투어: 두 가지 밤만 고름", skies == ["night", "rain_night"], str(skies))
+
+
+func _test_neon_signs(edition := "neon") -> void:
+	var data := Tuning.read_json("res://config/%s_signs.json" % edition)
 	var shops: Array = data.get("shops", [])
 	_check("간판: 가게가 마흔 곳 넘고 게임 이름은 쓰지 않음", shops.size() >= 40 and not str(shops).contains("돌비"), "%d곳" % shops.size())
 	var bad := []
@@ -1125,7 +1164,7 @@ func _test_neon_signs() -> void:
 			var light: Array = spots[id]["light"]
 			if r[0] < 0.0 or r[1] < 0.0 or r[2] > 1.0 or r[3] > 1.0 or r[2] <= r[0] or r[3] <= r[1] or light.size() != 3:
 				bad.append(id)
-		_check("간판: %s 그림과 자리" % sheet, not spots.is_empty() and ResourceLoader.exists("res://assets/textures/neon_%s.png" % sheet), "%d칸" % spots.size())
+		_check("간판: %s 그림과 자리" % sheet, not spots.is_empty() and ResourceLoader.exists("res://assets/textures/%s_%s.png" % [edition if sheet == "signs" else "neon", sheet]), "%d칸" % spots.size())
 	for i in shops.size():
 		for part: String in ["fascia", "blade"]:
 			if not data["signs"].has("%s%d" % [part, i]):
@@ -1136,7 +1175,7 @@ func _test_neon_signs() -> void:
 
 
 func _test_neon_street(c: Course) -> void:
-	_check("네온 밤거리: 처음부터 끝까지 판판한 아스팔트", Array(c.surfaces).all(func(s: String) -> bool: return s == "asphalt") and Array(c.points).all(func(p: Vector3) -> bool: return absf(p.y) < 0.001))
+	_check(c.title + ": 처음부터 끝까지 판판한 아스팔트", Array(c.surfaces).all(func(s: String) -> bool: return s == "asphalt") and Array(c.points).all(func(p: Vector3) -> bool: return absf(p.y) < 0.001))
 	Daylight.choose("night")
 	var root := Node3D.new()
 	add_child(root)
@@ -1152,7 +1191,7 @@ func _test_neon_street(c: Course) -> void:
 			shape.set_faces(faces)
 			WorldBuilder._body(root, "asphalt", shape).collision_layer = 1 << 9
 			fronts += 1
-		if node.is_in_group("street_floor"):
+		if node.is_in_group("street_floor") or node.material_override == StreetArt.halo() or node.mesh.surface_get_material(0) == StreetArt.halo():  # 불빛의 번짐은 걸리지 않는다
 			continue
 		for i in range(0, faces.size(), 31):
 			var p := node.transform * faces[i]
@@ -1162,7 +1201,7 @@ func _test_neon_street(c: Course) -> void:
 			var road := c.points[c.nearest(p)]
 			if Vector2(p.x - road.x, p.z - road.z).length() < c.wall_offset - 0.3:
 				blocking.append(p)
-	_check("네온 밤거리: 차가 달리는 자리에 걸리는 것이 없음", looked > 2000 and blocking.is_empty(), "%d점, %s" % [looked, blocking.slice(0, 3)])
+	_check(c.title + ": 차가 달리는 자리에 걸리는 것이 없음", looked > 2000 and blocking.is_empty(), "%d점, %s" % [looked, blocking.slice(0, 3)])
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var space := get_world_3d().direct_space_state
@@ -1174,7 +1213,7 @@ func _test_neon_street(c: Course) -> void:
 				var ray := PhysicsRayQueryParameters3D.create(c.place(s, 0.0).origin + up, c.place(s, side * 60.0).origin + up, 1 << 9)
 				if space.intersect_ray(ray).is_empty():
 					holes.append([s, side, y])
-	_check("네온 밤거리: 길 양옆이 건물로 빈틈없이 막힘", fronts > 0 and holes.is_empty(), "앞면 %d묶음, 빈 곳 %d: %s" % [fronts, holes.size(), holes.slice(0, 4)])
+	_check(c.title + ": 길 양옆이 건물로 빈틈없이 막힘", fronts > 0 and holes.is_empty(), "앞면 %d묶음, 빈 곳 %d: %s" % [fronts, holes.size(), holes.slice(0, 4)])
 	root.free()
 	Daylight.choose("day")
 
@@ -1235,10 +1274,10 @@ func _suite_city_night() -> void:
 	var lit := {}
 	for sky: String in Daylight.NAMES:
 		Daylight.choose(sky)
-		for scenery: String in ["", "coast", "autumn", "jeju", "coal", "hangang", "neon"]:
+		for scenery: String in ["", "coast", "autumn", "jeju", "coal", "hangang", "neon", "world"]:
 			if Daylight.look(scenery)["energy"] <= 0.0:
 				lit[scenery + " " + sky] = true
-	_check("네온 조명: 한강 도심길과 네온 밤거리의 밤에만", lit.size() == 4 and lit.has_all(["hangang night", "hangang rain_night", "neon night", "neon rain_night"]), str(lit.keys()))
+	_check("네온 조명: 한강 도심길과 네온 밤거리와 월드투어의 밤에만", lit.size() == 6 and lit.has_all(["world night", "world rain_night"]) and lit.has_all(["hangang night", "hangang rain_night", "neon night", "neon rain_night"]), str(lit.keys()))
 	var places := {}
 	var bodies := {}
 	var floors := {}
