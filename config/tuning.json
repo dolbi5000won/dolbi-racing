@@ -37,7 +37,9 @@
 		"dirt": {"grip": 0.75, "top_speed": 0.97, "slip_limit_deg": 9.0, "rumble": 0.25, "color": "b07a45"},
 		"gravel": {"grip": 0.65, "top_speed": 0.94, "slip_limit_deg": 13.0, "rumble": 0.70, "color": "8f8a7d"},
 		"salt": {"grip": 0.60, "top_speed": 1.00, "slip_limit_deg": 10.0, "rumble": 0.10, "color": "b7c4ca"},
-		"mud": {"grip": 0.50, "top_speed": 0.85, "slip_limit_deg": 12.0, "rumble": 0.45, "color": "5d4630"}
+		"mud": {"grip": 0.50, "top_speed": 0.85, "slip_limit_deg": 12.0, "rumble": 0.45, "color": "5d4630"},
+		"snow": {"grip": 0.62, "top_speed": 0.97, "slip_limit_deg": 12.0, "rumble": 0.20, "color": "e4ebf5"},
+		"ice": {"grip": 0.46, "top_speed": 1.00, "slip_limit_deg": 9.0, "rumble": 0.04, "color": "7fa9bd"}
 	},
 	"cars": {
 		"chadol": {

@@ -76,7 +76,7 @@ func show_title() -> void:
 	if not SaveData.championship.is_empty():
 		record = "챔피언십 최고  %d위   %s" % [SaveData.championship["place"], Session.clock(SaveData.championship["time"])]
 	_open("돌비 랠리", [
-		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "여섯 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
+		["챔피언십", _pick_mode.bind(Session.Mode.CHAMPIONSHIP), "일곱 코스를 이어 달린다. 15위로 출발해 앞차를 추월한다."],
 		["타임어택", _pick_mode.bind(Session.Mode.TIME_ATTACK), "혼자 달려 내 최고 기록의 고스트를 이긴다."],
 		["연습", _pick_mode.bind(Session.Mode.PRACTICE), "제한 시간 없이 코스와 시험장을 달린다."],
 		["드라이브", _pick_mode.bind(Session.Mode.DRIVE), "운전석에 앉아 제한 시간 없이 편하게 달린다.\n굽은 길에서는 알아서 속도를 줄이고, 길이 끝나면 다음 길로 이어진다."],
@@ -167,16 +167,19 @@ func _show_skies(back: Callable) -> void:
 		"rain": "길이 젖어 더 미끄럽다. 제한 시간을 조금 더 준다.", "rain_night": "젖은 길에 불빛이 비친다. 길도 미끄럽다.",
 		"any": "길마다 무작위로 바뀐다."}
 	var names := Daylight.NAMES.merged({"any": "길마다 다르게"})
-	var only_night: bool = _session.place().has("skies")
-	if only_night:
-		names = {"night": "비 갠 밤", "rain_night": "비 오는 밤"}
-		notes = {"night": "비가 막 그쳤다. 젖은 길에 간판 불빛이 비치지만 미끄럽지는 않다.", "rain_night": "빗속을 달린다. 길이 더 미끄럽고, 제한 시간을 조금 더 준다."}
+	var own: Dictionary = _session.place().get("skies", {})
+	if not own.is_empty():
+		names = {}
+		notes = {}
+		for id: String in own:
+			names[id] = own[id][0]
+			notes[id] = own[id][1]
 		_session.sky = _session.pick_sky()
 	var entries: Array = []
 	for id: String in names:
 		entries.append([names[id], func() -> void:
 			_session.sky = id
-			if not only_night:  # 밤뿐인 길에서 고른 것은 다른 길의 하늘까지 바꾸지 않는다
+			if own.is_empty():  # 하늘이 정해진 길에서 고른 것은 다른 길의 하늘까지 바꾸지 않는다
 				SaveData.settings["sky"] = id
 				SaveData.save()
 			chosen.emit(_session), notes[id]])

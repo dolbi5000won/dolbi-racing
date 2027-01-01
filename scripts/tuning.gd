@@ -14,7 +14,7 @@ static var selected := "chadol"
 ## 체크포인트 제한 시간 = 개발자 구간 기록 × 이 값.
 static var time_margin := 1.25
 ## 비가 오면 노면마다 접지력이 이만큼으로 줄고, 제한 시간은 WET_TIME만큼 늘어난다.
-const WET_GRIP := {"asphalt": 0.80, "dirt": 0.87, "gravel": 0.93, "salt": 0.85, "mud": 0.88}
+const WET_GRIP := {"asphalt": 0.80, "dirt": 0.87, "gravel": 0.93, "salt": 0.85, "mud": 0.88, "snow": 0.85, "ice": 0.75}
 const WET_TIME := 1.1
 static var wet := false
 

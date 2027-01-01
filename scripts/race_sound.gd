@@ -4,7 +4,7 @@ extends Node
 
 const RATE := 22050
 const VOICE_DIR := "res://assets/voice/%s/"
-const CLIPS: Array[String] = ["left_1", "left_2", "left_3", "left_4", "right_1", "right_2", "right_3", "right_4", "salt", "mud", "gravel"]
+const CLIPS: Array[String] = ["left_1", "left_2", "left_3", "left_4", "right_1", "right_2", "right_3", "right_4", "salt", "mud", "gravel", "ice"]
 
 var race: Race
 var _voice := AudioStreamPlayer.new()

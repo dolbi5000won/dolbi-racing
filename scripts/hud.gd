@@ -2,7 +2,7 @@ class_name Hud
 extends CanvasLayer
 ## 주행 정보. 조작감을 조정할 때 필요한 값만 보여 준다.
 
-const SURFACE_NAMES := {"asphalt": "아스팔트", "dirt": "단단한 흙", "gravel": "자갈", "salt": "소금", "mud": "진흙"}
+const SURFACE_NAMES := {"asphalt": "아스팔트", "dirt": "단단한 흙", "gravel": "자갈", "salt": "소금", "mud": "진흙", "snow": "눈", "ice": "빙판"}
 const STATE_NAMES := {Vehicle.State.GRIP: "접지", Vehicle.State.DRIFT: "드리프트", Vehicle.State.ALIGN: "정렬"}
 const HELP := "조향 ←→ / 왼쪽 스틱   가속 ↑ / RT   제동 ↓ / LT   재출발 R / Y   시점 C / X   메뉴 Esc / Start"
 

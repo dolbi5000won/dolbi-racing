@@ -1,0 +1,52 @@
+{
+	"id": "snow",
+	"name": "설원 호숫길",
+	"closed": false,
+	"scenery": "snow",
+	"half_width": 5.0,
+	"wall_offset": 7.8,
+	"start": 130,
+	"finish": 2432,
+	"checkpoints": [
+		650,
+		1130,
+		1690
+	],
+	"dev_splits": [
+		22,
+		23,
+		17,
+		27
+	],
+	"segments": [
+		{"type": "straight", "length": 230, "surface": "snow"},
+		{"type": "arc", "radius": 80, "turn_left_deg": -45, "surface": "snow"},
+		{"type": "straight", "length": 90, "surface": "snow", "rise": 3},
+		{"type": "arc", "radius": 48, "turn_left_deg": 80, "surface": "snow", "rise": 2},
+		{"type": "arc", "radius": 55, "turn_left_deg": -80, "surface": "snow", "rise": 2},
+		{"type": "straight", "length": 140, "surface": "snow", "rise": 6},
+		{"type": "arc", "radius": 60, "turn_left_deg": 60, "surface": "snow", "rise": 1},
+		{"type": "straight", "length": 70, "surface": "snow", "rise": 2},
+		{"type": "arc", "radius": 30, "turn_left_deg": -150, "surface": "snow", "rise": 1},
+		{"type": "straight", "length": 110, "surface": "snow", "rise": 3},
+		{"type": "arc", "radius": 34, "turn_left_deg": 150, "surface": "snow", "rise": -1},
+		{"type": "straight", "length": 90, "surface": "snow", "rise": -6},
+		{"type": "arc", "radius": 70, "turn_left_deg": -50, "surface": "snow", "rise": -3},
+		{"type": "straight", "length": 120, "surface": "snow", "rise": -7},
+		{"type": "straight", "length": 50, "surface": "snow"},
+		{"type": "straight", "length": 70, "surface": "ice"},
+		{"type": "arc", "radius": 150, "turn_left_deg": 30, "surface": "ice"},
+		{"type": "straight", "length": 110, "surface": "ice"},
+		{"type": "arc", "radius": 130, "turn_left_deg": -45, "surface": "ice"},
+		{"type": "straight", "length": 60, "surface": "ice"},
+		{"type": "straight", "length": 60, "surface": "snow", "rise": 2},
+		{"type": "arc", "radius": 50, "turn_left_deg": 75, "surface": "snow", "rise": 2},
+		{"type": "arc", "radius": 55, "turn_left_deg": -70, "surface": "snow", "rise": 2},
+		{"type": "straight", "length": 120, "surface": "snow", "rise": 4},
+		{"type": "arc", "radius": 80, "turn_left_deg": -40, "surface": "snow"},
+		{"type": "straight", "length": 80, "surface": "snow", "rise": -2},
+		{"type": "arc", "radius": 65, "turn_left_deg": 55, "surface": "snow", "rise": -1},
+		{"type": "straight", "length": 90, "surface": "snow"},
+		{"type": "straight", "length": 150, "surface": "snow"}
+	]
+}

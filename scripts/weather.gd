@@ -1,6 +1,6 @@
 class_name Weather
 extends Node3D
-## 플레이어 둘레의 날씨: 빗줄기와 빗소리, 밤의 전조등. 터널 안에서는 비가 그친다.
+## 플레이어 둘레의 날씨: 빗줄기와 빗소리, 밤과 노을 진 설원의 전조등. 터널 안에서는 비가 그친다.
 
 const BOX := Vector3(30, 16, 30)
 const DROPS := 1500
@@ -23,7 +23,7 @@ var _index := -1
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	if Daylight.is_dark():
+	if Daylight.is_dark() or Daylight.snowy:
 		_headlights()
 	if Daylight.is_wet():
 		_make_rain()
@@ -42,12 +42,18 @@ func _headlights() -> void:
 	beam.rotation_degrees.x = -5.0
 	beam.light_color = Color("fff3dc")
 	beam.light_energy = 11.0 if Daylight.is_wet() else 6.0  # 젖은 길은 빛을 덜 돌려준다
+	if Daylight.snowy:  # 눈은 빛을 많이 돌려준다. 노을이 남은 때에는 길 앞만 은은하게 밝힌다
+		beam.light_energy = 2.3 if Daylight.is_dark() else 1.5
 	beam.light_specular = 0.6
 	beam.spot_range = 95.0
 	beam.spot_angle = 36.0
 	beam.spot_angle_attenuation = 0.7
 	beam.spot_attenuation = 0.9
 	car.add_child(beam)
+	if Daylight.snowy:
+		var mist := SnowArt.beam()
+		(mist.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("power", 1.0 if Daylight.is_dark() else 0.22)
+		car.add_child(mist)
 
 
 ## 지붕 밑인지.

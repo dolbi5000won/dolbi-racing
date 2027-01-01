@@ -133,7 +133,7 @@ func _road(surface: String) -> void:
 ## 입체 나무를 옆에서 찍어 한 장에 모은다. 칸 순서는 SurfaceArt.TREES와 같다.
 func _trees() -> void:
 	var cell := 256
-	var atlas := Image.create(cell * 4, cell * Flora.VARIANTS, false, Image.FORMAT_RGBA8)
+	var atlas := Image.create(cell * SurfaceArt.TREES.size(), cell * Flora.VARIANTS, false, Image.FORMAT_RGBA8)
 	var view := SubViewport.new()
 	view.size = Vector2i(cell * 2, cell * 2)
 	view.transparent_bg = true

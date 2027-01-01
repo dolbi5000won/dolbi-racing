@@ -69,6 +69,12 @@ func _ready() -> void:
 		_glows.append(glow)
 
 
+## floor에 비친 카메라의 자리. 오른쪽과 앞은 그대로 비추고 위만 거꾸로 두면 좌우가 뒤집히지 않은 카메라가 된다.
+static func flipped(at: Transform3D, floor: Plane) -> Transform3D:
+	var flip := func(v: Vector3) -> Vector3: return v - floor.normal * (2.0 * v.dot(floor.normal))
+	return Transform3D(Basis(flip.call(at.basis.x), -flip.call(at.basis.y), flip.call(at.basis.z)), at.origin - floor.normal * (2.0 * floor.distance_to(at.origin)))
+
+
 func _process(_dt: float) -> void:
 	var view := _home.get_viewport()
 	var eye := view.get_camera_3d()
@@ -80,9 +86,7 @@ func _process(_dt: float) -> void:
 		size = Vector2i(wide, TALL)
 	var at := eye.global_transform
 	var floor := _street.floor_at(at)
-	var flip := func(v: Vector3) -> Vector3: return v - floor.normal * (2.0 * v.dot(floor.normal))
-	# 오른쪽과 앞은 그대로 비추고 위만 거꾸로 두면 좌우가 뒤집히지 않은 카메라가 된다.
-	_eye.global_transform = Transform3D(Basis(flip.call(at.basis.x), -flip.call(at.basis.y), flip.call(at.basis.z)), at.origin - floor.normal * (2.0 * floor.distance_to(at.origin)))
+	_eye.global_transform = flipped(at, floor)
 	for m in waters:
 		m.set_shader_parameter("floor_plane", Vector4(floor.normal.x, floor.normal.y, floor.normal.z, floor.d))
 	_eye.keep_aspect = eye.keep_aspect

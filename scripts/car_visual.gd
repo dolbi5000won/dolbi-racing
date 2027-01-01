@@ -11,7 +11,7 @@ var _last_speed := 0.0
 var _lean := Vector2.ZERO
 var _paint: ShaderMaterial
 var _interior: CarInterior
-var _glow: MeshInstance3D  # 젖은 길에 번진 그늘과 불빛
+var _glow: MeshInstance3D  # 젖은 길에 번진 그늘과 불빛, 눈길에서는 차 밑 그늘
 
 ## 차 위로 비가 떨어지는지. 와이퍼가 움직인다.
 var raining := false:
@@ -44,6 +44,10 @@ func _ready() -> void:
 		_wheels.append(_part(CarModel.wheel_mesh(x), _paint))
 	if Daylight.neon:
 		_glow = StreetArt.car_glow()
+		_glow.layers = Surround.SELF
+		add_child(_glow)
+	elif Daylight.snowy:
+		_glow = SnowArt.contact()
 		_glow.layers = Surround.SELF
 		add_child(_glow)
 

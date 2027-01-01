@@ -14,8 +14,8 @@ func _ready() -> void:
 	SaveData.enabled = false
 	Tuning.load_all(false)
 	var suites: Dictionary[String, Callable] = {"basic": _suite_basic, "drift": _suite_drift, "laps": _suite_laps, "input": _suite_input, "flow": _suite_flow, "scenery": _suite_scenery,
-		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky, "opening": _suite_opening, "neon": _suite_neon, "night": _suite_city_night, "gate": _suite_gate, "film": _suite_film}
-	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0, "neon": 80.0}
+		"cars": _suite_cars, "gearbox": _suite_gearbox, "robust": _suite_robust, "drive": _suite_drive, "sky": _suite_sky, "opening": _suite_opening, "neon": _suite_neon, "snow": _suite_snow, "night": _suite_city_night, "gate": _suite_gate, "film": _suite_film}
+	var targets := {"coast": 70.0, "autumn": 80.0, "hangang": 335.0, "jeju": 80.0, "coal": 90.0, "neon": 80.0, "snow": 86.0}
 	for i in Session.COURSES.size():
 		var id: String = Session.COURSES[i]["id"]
 		suites["race_" + id] = _suite_race.bind(i, targets[id])
@@ -203,7 +203,7 @@ func _suite_flow() -> void:
 	await _run(0.2)
 	_check("챔피언십: 고른 차와 변속으로 1코스 출발", game._race.course.id == "coast" and Tuning.selected == "nalchi"
 		and game._car.manual and game._race.position == 15)
-	var places: Array[int] = [9, 7, 5, 4, 3, 2]
+	var places: Array[int] = [9, 7, 5, 4, 3, 3, 2]
 	for i in places.size():
 		while game._race.phase == Race.Phase.COUNTDOWN:
 			await get_tree().physics_frame
@@ -219,7 +219,7 @@ func _suite_flow() -> void:
 			_press(game, "다음 코스: " + Session.COURSES[i + 1]["name"])
 			await _run(0.1)
 	_press(game, "최종 결과")
-	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("네온 밤거리") and SaveData.championship["place"] == 2)
+	_check("챔피언십: 최종 순위와 구간 기록", game._menu._title.text == "챔피언십 최종 2위" and game._menu._info.text.contains("설원 호숫길") and SaveData.championship["place"] == 2)
 	_check("챔피언십: 구간이 많은 길이 있어도 결과가 화면에 다 들어감", _overflow(game) == "", _overflow(game))
 	_press(game, "메뉴로")
 	await _run(0.1)
@@ -1038,7 +1038,7 @@ func _suite_film() -> void:
 ## 네온 밤거리: 언제나 밤이다. 판판한 길 양옆에 가게가 늘어서고, 젖은 길에 거리가 거꾸로 비친다.
 func _suite_neon() -> void:
 	var course := Session.find("neon")
-	_check("네온 밤거리: 여섯째 코스", Session.COURSES.size() == 6 and course == 5 and Session.COURSES[course]["name"] == "네온 밤거리")
+	_check("네온 밤거리: 여섯째 코스", course == 5 and Session.COURSES[course]["name"] == "네온 밤거리")
 	if Session.COURSES[course]["id"] != "neon":
 		return
 	_test_neon_skies(course)
@@ -1063,6 +1063,53 @@ func _test_neon_skies(course: int) -> void:
 	session.course = 0
 	session.sky = "day"
 	_check("다른 길은 고른 하늘 그대로", session.pick_sky() == "day")
+
+
+## 설원 호숫길: 눈과 얼음의 재질, 호수 거울, 숲 그림자, 차 밑 그늘, 전조등 빛줄기, 바퀴 자국과 눈 알갱이.
+func _suite_snow() -> void:
+	var course := Session.find("snow")
+	_check("설원 호숫길: 일곱째이자 마지막 코스", course == 6 and Session.COURSES.size() == 7)
+	var session := Session.new()
+	session.course = course
+	var got := {}
+	for sky: String in Daylight.NAMES:
+		session.sky = sky
+		got[sky] = session.pick_sky()
+	_check("설원: 비를 골라도 맑음", got == {"day": "day", "night": "night", "rain": "day", "rain_night": "night"}, str(got))
+	var c := Course.load_file(Session.COURSES[course]["path"])
+	var levels := {}
+	for i in c.surfaces.size():
+		if c.surfaces[i] == "ice":
+			levels[snappedf(c.points[i].y, 0.01)] = true
+	_check("설원: 빙판은 평평함", levels.size() == 1, str(levels.keys()))
+	_check("설원: 빙판이 눈길보다 미끄러움", Tuning.grip("ice") < Tuning.grip("snow") and Tuning.grip("snow") < Tuning.grip("gravel"))
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	_start(game, Session.Mode.CHAMPIONSHIP, course)
+	await _run(0.3)
+	_check("설원: 노을 하늘", Daylight.snowy and Daylight.sky == "day" and not Daylight.is_dark())
+	var world: Node = game._world
+	_check("설원: 호수 거울이 하나", world.find_children("LakeMirror", "SubViewport", true, false).size() == 1)
+	var forest: Texture2D = SnowArt.ground().get_shader_parameter("forest")
+	_check("설원: 눈밭과 길과 바퀴 자국이 같은 숲 그림자를 씀", forest != null and forest == SnowArt.road("snow").get_shader_parameter("forest") and forest == SnowArt.track().get_shader_parameter("forest"))
+	var car: Vehicle = game._car
+	_check("설원: 전조등 빛줄기가 차에 달림", car.find_children("Beam", "MeshInstance3D", true, false).size() == 1)
+	var effects: CarEffects = game.find_children("*", "CarEffects", true, false)[0]
+	_check("설원: 바퀴마다 눈 알갱이", effects._flakes.size() == effects._dust.size() and effects._marks.use_custom_data)
+	_start(game, Session.Mode.TIME_ATTACK, 0)
+	await _run(0.2)
+	_check("다른 길에는 눈이 없음", not Daylight.snowy and game._world.find_child("LakeMirror", true, false) == null and game._car.find_child("Beam", true, false) == null)
+	game.open_menu()
+	await _run(0.1)
+	_press(game, "드라이브")
+	_press(game, "설원 호숫길")
+	_press(game, "소담")
+	_check("메뉴: 설원은 해 질 녘과 달밤만 고름", _titles(game) == "해 질 녘, 달밤", _titles(game))
+	_press(game, "달밤")
+	await _run(0.3)
+	_check("메뉴: 달밤으로 출발", Daylight.sky == "night" and Daylight.snowy and game._race.course.id == "snow")
+	game.free()
+	Daylight.choose("day")
 
 
 ## 간판과 가게 안 그림: 지어낸 상호만 쓰고, 그림 판에서의 자리가 모두 맞아야 한다.

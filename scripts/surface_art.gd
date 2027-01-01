@@ -3,7 +3,7 @@ extends RefCounted
 ## 노면, 땅, 건물, 물, 먼 나무의 재질. 그림은 모두 tools/bake_textures.gd로 직접 만든 것이라 권리 문제가 없다.
 
 ## 먼 나무 그림(trees.png)의 가로 칸 순서.
-const TREES: Array[String] = ["maple", "pine", "spruce", "birch"]
+const TREES: Array[String] = ["maple", "pine", "spruce", "birch", "snowfir"]
 
 ## 땅과 건물, 나무 셰이더에 함께 넣는 안개. 값은 Daylight가 정한다.
 const HAZE_VALUES := "global uniform vec3 haze_low;
@@ -61,6 +61,8 @@ static func bumps(id: String) -> Texture2D:
 
 ## 도로용 재질. u는 도로를 가로지르고 v는 길이 방향으로 12m마다 반복한다.
 static func road(surface: String) -> Material:
+	if surface in ["snow", "ice"]:
+		return SnowArt.road(surface)
 	if Daylight.is_wet():
 		return _wet_road(surface)
 	var id := "road_" + surface
@@ -164,6 +166,7 @@ varying vec3 at;
 varying vec3 facing;
 varying float kind;
 varying float across;
+global uniform float snowy;
 void vertex() { at = VERTEX; facing = abs(NORMAL); kind = UV.x; across = dot(VERTEX.xz, vec2(-NORMAL.z, NORMAL.x)); }
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -223,6 +226,11 @@ void fragment() {
 		} else {
 			EMISSION = COLOR.rgb * vec3(1.0, 0.80, 0.52) * mix(0.60, 0.95, small.g);
 		}
+	}
+	if (snowy > 0.5) {  // 위를 보는 면에 눈이 쌓인다
+		float cap = smoothstep(0.45, 0.62, facing.y + (small.g - 0.5) * 0.25);
+		ALBEDO = mix(ALBEDO, vec3(0.80, 0.85, 0.93) * mix(0.92, 1.05, small.r), cap);
+		EMISSION *= 1.0 - cap;
 	}
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.12;

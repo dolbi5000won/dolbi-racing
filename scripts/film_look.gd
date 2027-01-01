@@ -13,6 +13,7 @@ const LOOKS := {
 	"night": {"curve": 0.06, "color": 1.05, "low": Color(0.94, 0.99, 1.10), "high": Color(1.05, 1.00, 0.93), "glow": 0.65, "from": 0.60},
 	"rain": {"curve": 0.10, "color": 0.98, "low": Color(0.95, 1.01, 1.05), "high": Color(1.02, 1.00, 0.97), "glow": 0.35, "from": 0.74},
 	"rain_night": {"curve": 0.06, "color": 1.04, "low": Color(0.94, 0.99, 1.10), "high": Color(1.05, 1.00, 0.93), "glow": 0.70, "from": 0.58},
+	"dusk": {"curve": 0.12, "color": 1.06, "low": Color(0.95, 0.98, 1.09), "high": Color(1.04, 1.00, 0.95), "glow": 0.34, "from": 0.86},
 	"street": {"curve": 0.05, "color": 1.0, "low": Color(0.99, 1.00, 1.02), "high": Color(1.01, 1.00, 0.99), "glow": 0.50, "from": 0.70},
 }
 

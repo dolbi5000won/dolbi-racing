@@ -28,6 +28,7 @@ static func mesh(kind: String, variant: int, coarse := false) -> ArrayMesh:
 			"pine": _pine(b, rng)
 			"spruce": _spruce(b, rng)
 			"birch": _birch(b, rng)
+			"snowfir": _snowfir(b, rng)
 			"reed": _reed(b, rng)
 			"grass": _grass(b, rng)
 			"person": _person(b, variant)
@@ -190,6 +191,40 @@ static func _spruce(b: MeshBatch, rng: RandomNumberGenerator) -> void:
 		for i in sides:
 			var j := (i + 1) % sides
 			_blend(b, tip, rim[i], rim[j])
+			_blend(b, rim[i], rim[j], under[i])
+			_blend(b, rim[j], under[j], under[i])
+
+
+## 가지마다 눈을 인 전나무. 가지 끝은 처지고, 눈은 위쪽에 두껍게 얹힌다.
+static func _snowfir(b: MeshBatch, rng: RandomNumberGenerator) -> void:
+	b.finish = BARK
+	_limb(b, [Vector3(0, -0.05, 0), Vector3(0, 0.3, 0)], [0.020, 0.014], 6, Color("4b3a30"))
+	b.finish = LEAF
+	var layers := 6 if _coarse else 9
+	var sides := 7 if _coarse else 13
+	for k in layers:
+		var t := k / float(layers - 1)
+		var y0 := lerpf(0.10, 0.86, t)
+		var r := lerpf(0.215, 0.035, pow(t, 0.85))
+		var tall := lerpf(0.19, 0.14, t)
+		var tip := [Vector3(0, y0 + tall, 0), Vector3.UP, Color("eef3fb")]
+		var middle: Array = []
+		var rim: Array = []
+		var under: Array = []
+		for i in sides:
+			var a := TAU * (i + 0.5 * (k % 2) + rng.randf_range(-0.2, 0.2)) / sides
+			var long := i % 2 == 0
+			var reach := r * (rng.randf_range(1.0, 1.20) if long else rng.randf_range(0.62, 0.80))
+			var d := Vector3(cos(a), 0, sin(a))
+			var snowy := rng.randf_range(0.55, 1.0)
+			middle.append([d * reach * 0.58 + Vector3.UP * (y0 + tall * 0.34), (d * 0.6 + Vector3.UP).normalized(), Color("2f5a48").lerp(Color("e9f0fa"), snowy)])
+			rim.append([d * reach + Vector3.UP * (y0 - (0.038 if long else 0.008)), (d + Vector3.UP * 0.5).normalized(), Color("27503f").lerp(Color("dbe6f5"), snowy * (0.75 if long else 0.25))])
+			under.append([d * reach * 0.25 + Vector3.UP * (y0 + 0.03), Vector3.DOWN, Color("14281f")])
+		for i in sides:
+			var j := (i + 1) % sides
+			_blend(b, tip, middle[i], middle[j])
+			_blend(b, middle[i], rim[i], rim[j])
+			_blend(b, middle[i], rim[j], middle[j])
 			_blend(b, rim[i], rim[j], under[i])
 			_blend(b, rim[j], under[j], under[i])
 

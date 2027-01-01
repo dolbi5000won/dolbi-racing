@@ -3,10 +3,11 @@
 cd "$(dirname "$0")/.." || exit 1
 # 오래 걸리는 것부터 시작해야 전체가 일찍 끝난다. 한강 도심길은 길어서 서툰 운전자 시험을 셋으로 나눈다.
 all="drive_hangang rain_hangang easy_hangang easyrain_hangang novice_hangang_1 novice_hangang_2 novice_hangang_3 race_hangang chaos_hangang"
-for road in coast autumn jeju coal neon; do
-	for kind in race chaos novice drive rain easy easyrain; do all="$all ${kind}_$road"; done
+for road in coast autumn jeju coal neon snow; do
+	for kind in race chaos novice drive easy; do all="$all ${kind}_$road"; done
+	[ $road = snow ] || all="$all rain_$road easyrain_$road"  # 설원에는 비가 오지 않는다
 done
-all="$all basic drift laps input flow scenery cars gearbox robust drive sky opening neon night gate film"
+all="$all basic drift laps input flow scenery cars gearbox robust drive sky opening neon snow night gate film"
 suites=${*:-$all}
 out=$(mktemp -d)
 code=0

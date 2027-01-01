@@ -38,6 +38,7 @@ var _rock := Color("8d867a")
 ## 비를 피하는 구간 [시작, 끝].
 var roofs: Array = []
 var _panel := Vector2.ZERO  # 안내판과 현수막의 finish(MeshBatch). 밤거리에서는 스스로 빛나게 한다
+var _crowd_lift := -0.12  # 관중이 선 땅이 길보다 높은 정도
 var _cloth_out := 1.6  # 현수막 가운데가 벽에서 물러난 거리
 var _shine := {}  # 밤에 스스로 빛나는 등과 반사판
 var _pools := MeshBatch.new()  # 가로등이 길에 비춘 빛
@@ -56,6 +57,7 @@ static func create(parent: Node3D, course: Course, luck_seed: int, checkpoints :
 		"coast": s = CoastScenery.new()
 		"hangang": s = CityNight.new() if Daylight.is_dark() else CityScenery.new()
 		"neon": s = NeonScenery.new()
+		"snow": s = SnowScenery.new()
 		_: s = MountainScenery.new()
 	s._parent = parent
 	s._course = course
@@ -66,7 +68,7 @@ static func create(parent: Node3D, course: Course, luck_seed: int, checkpoints :
 	for batch: MeshBatch in s._solid.values():
 		s._commit(batch).visibility_range_end = s._solid_range
 	for batch: MeshBatch in s._soil.values():
-		batch.commit(parent, SurfaceArt.ground(s._rock, 0.21))
+		batch.commit(parent, SnowArt.ground() if course.scenery == "snow" else SurfaceArt.ground(s._rock, 0.21))
 	for batch: MeshBatch in s._paving.values():
 		batch.commit(parent, SurfaceArt.road("asphalt"))
 	s._commit_plants()
@@ -519,7 +521,7 @@ func _crowd(distance: float, side: float, count: int) -> void:
 			continue
 		var road := _course.points[_course.nearest(at)] - at
 		var turn := Basis(Vector3.UP, atan2(road.x, road.z) + _rng.randf_range(-0.5, 0.5))
-		_plant("person", s, Transform3D(turn.scaled(Vector3.ONE * _rng.randf_range(1.55, 1.85)), at + Vector3.DOWN * 0.12), Color.WHITE, _rng.randi() % Flora.PEOPLE)
+		_plant("person", s, Transform3D(turn.scaled(Vector3.ONE * _rng.randf_range(1.55, 1.85)), at + Vector3.UP * _crowd_lift), Color.WHITE, _rng.randi() % Flora.PEOPLE)
 
 
 func _chevron(b: MeshBatch, at: Transform3D, turn: int) -> void:

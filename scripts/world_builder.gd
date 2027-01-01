@@ -42,7 +42,9 @@ static func course(parent: Node3D, c: Course) -> void:
 		shape.set_faces(batch.verts)
 		_body(parent, surface, shape)
 		if c.scenery != "neon" and not Daylight.is_street(c.scenery):  # 밤거리의 길바닥은 풍경이 그린다
-			batch.commit(parent, SurfaceArt.road(surface))
+			var road := batch.commit(parent, SurfaceArt.road(surface))
+			if surface == "ice":  # 호수에 비친 풍경을 찍을 때 길이 가리지 않게 한다
+				road.layers = SnowArt.ICE
 	_walls(parent, c)
 	if c.closed:
 		_finish_line(parent, c)

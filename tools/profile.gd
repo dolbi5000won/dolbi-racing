@@ -22,12 +22,18 @@ func _run(game: Node) -> void:
 	_world = game._world
 	print("창 %s, 3D 배율 %.2f, MSAA %d, 0ms" % [root.size, root.scaling_3d_scale, root.msaa_3d])
 	var suns := _world.find_children("*", "DirectionalLight3D", true, false)  # 네온 밤거리에는 해도 달도 없다
-	var trees := _plants(["maple", "pine", "spruce", "birch"])
+	var trees := _plants(["maple", "pine", "spruce", "birch", "snowfir"])
 	await _measure("전체")
 	if not suns.is_empty():
 		await _measure("그림자 끔", func(on: bool) -> void: suns[0].shadow_enabled = on)
 	for mirror: StreetMirror in _world.find_children("StreetMirror", "SubViewport", true, false):
 		await _measure("젖은 길 거울 끔", func(on: bool) -> void: mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED)
+	for mirror: LakeMirror in _world.find_children("LakeMirror", "SubViewport", true, false):
+		var mode := mirror.render_target_update_mode  # 호수에서 멀면 이미 꺼져 있다
+		await _measure("호수 거울 끔", func(on: bool) -> void: mirror.render_target_update_mode = mode if on else SubViewport.UPDATE_DISABLED)
+	await _measure("전조등 빛줄기 끔", func(on: bool) -> void:
+		for n: Node3D in root.find_children("Beam", "MeshInstance3D", true, false):
+			n.visible = on)
 	await _measure("움직임 번짐 끔", func(on: bool) -> void: game._blur.visible = on)
 	await _measure("둘레 풍경 끔", func(on: bool) -> void: game._surround.process_mode = Node.PROCESS_MODE_ALWAYS if on else Node.PROCESS_MODE_DISABLED)
 	await _measure("빛 번짐 끔", func(on: bool) -> void: FilmLook._env.glow_enabled = on)

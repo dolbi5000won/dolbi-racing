@@ -11,6 +11,8 @@ const SKIES := {
 	"autumn": {"top": "1668cf", "horizon": "d3e9f2", "ground": "b9a27a", "sun": "fff0d6", "energy": 0.66, "angle": Vector3(-48, -40, 0)},
 	"coal": {"top": "2f7fc4", "horizon": "f3dfb8", "ground": "8f9a80", "sun": "ffdca8", "energy": 0.7, "angle": Vector3(-38, 50, 0)},
 	"hangang": {"top": "2a78cc", "horizon": "e2e9ec", "ground": "8fa9b5", "sun": "fff4e2", "energy": 0.62, "angle": Vector3(-46, 48, 0)},
+	# 해 질 녘의 설원. 하늘은 tools/bake_snow.gd가 만든 노을 그림(HDRI)이고 둘레의 빛도 거기서 온다
+	"snow": {"top": "5b6596", "horizon": "c99c98", "ground": "8c93b0", "sun": "ffae72", "energy": 1.45, "angle": Vector3(-8.6, 205, 0), "fog": 0.0019, "mood": Vector3(0.66, 0.66, 0.82), "dusk": true},
 	"jeju": {"top": "0f74dc", "horizon": "c4ecf4", "ground": "7fae8c", "sun": "fffaf0", "energy": 0.66, "angle": Vector3(-56, -30, 0)},
 }
 ## 낮이 아닌 하늘은 코스와 상관없이 같은 색을 쓴다.
@@ -29,6 +31,8 @@ const NAMES := {"day": "맑은 낮", "night": "밤", "rain": "비 오는 날", "
 static var sky := "day"
 ## 지금 만든 세상이 간판 불빛으로 밝은 밤거리인지.
 static var neon := false
+## 지금 만든 세상이 눈길인지. 지붕에 눈이 쌓이고 바퀴가 눈을 날린다.
+static var snowy := false
 
 static var _shader: Shader
 
@@ -57,9 +61,9 @@ static func is_street(scenery: String) -> bool:
 
 ## 빛을 받지 않는 먼지와 글자에 곱할 색.
 static func tint() -> Color:
-	if not MOODS.has(sky):
+	if not MOODS.has(sky) and not snowy:
 		return Color.WHITE
-	var m: Vector3 = MOODS[sky]["mood"]
+	var m: Vector3 = MOODS[sky]["mood"] if MOODS.has(sky) else SKIES["snow"]["mood"]
 	return Color(m.x, m.y, m.z)
 
 
@@ -78,6 +82,9 @@ static func look(scenery: String) -> Dictionary:
 static func build(parent: Node3D, scenery: String) -> void:
 	var now := look(scenery)
 	var horizon := Color(str(now["horizon"]))
+	var dusk: bool = now.has("dusk") and not MOODS.has(sky)
+	snowy = scenery == "snow"
+	RenderingServer.global_shader_parameter_set("snowy", float(snowy))
 	var env := Environment.new()
 	var dome := ShaderMaterial.new()
 	dome.shader = _sky_shader()
@@ -91,7 +98,7 @@ static func build(parent: Node3D, scenery: String) -> void:
 	dome.set_shader_parameter("overcast", now.get("cloud", 0.0))
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
-	env.sky.sky_material = dome
+	env.sky.sky_material = SnowArt.sky() if dusk else dome
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_light_color = horizon
@@ -105,7 +112,12 @@ static func build(parent: Node3D, scenery: String) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(str(now.get("ambient", "dfeaf5")))
 	env.ambient_light_energy = now.get("ambient_energy", 0.38)
-	FilmLook.apply(env, "street" if neon else sky)
+	if dusk:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 1.0
+		env.ambient_light_energy = 0.80
+		RenderingServer.global_shader_parameter_set("mood", now["mood"])
+	FilmLook.apply(env, "street" if neon else ("dusk" if dusk else sky))
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	parent.add_child(world_env)
@@ -117,6 +129,10 @@ static func build(parent: Node3D, scenery: String) -> void:
 	sun.light_energy = now["energy"]
 	sun.shadow_enabled = not is_wet()
 	sun.directional_shadow_max_distance = 60.0
+	if snowy:  # 낮은 해는 그림자가 길다. 가장자리도 부드럽게 푼다
+		sun.directional_shadow_max_distance = 75.0
+		sun.shadow_blur = 5.0
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if snowy else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	parent.add_child(sun)
 
 

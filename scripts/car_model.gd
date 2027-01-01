@@ -183,6 +183,7 @@ uniform vec3 accent_color : source_color;
 global uniform vec3 mood;
 global uniform float night;
 global uniform float street;
+global uniform float snowy;
 " + Surround.CODE + "varying vec3 local;
 void vertex() { local = VERTEX; }
 float rnd(vec2 p) {
@@ -240,7 +241,7 @@ void fragment() {
 	if (kind == 1) {
 		float n = sin(local.z * 9.0 + sin(local.y * 13.0) * 2.0) * 0.5 + sin(local.z * 23.0 + local.x * 11.0) * 0.25;
 		dust = smoothstep(0.04, -0.34, local.y + n * 0.05) * 0.6;
-		base = mix(base, vec3(0.36, 0.24, 0.13), dust);
+		base = mix(base, mix(vec3(0.36, 0.24, 0.13), vec3(0.74, 0.79, 0.87), snowy), dust);
 	}
 	// 도장 면의 잔물결(귤껍질 무늬)과 펄 알갱이. 멀면 화소보다 잘아지므로 없앤다.
 	float close = (kind == 1) ? smoothstep(9.0, 3.0, length(VERTEX)) : 0.0;
@@ -316,6 +317,8 @@ static func build_static(main: Color, accent: Color, style := "hatch", paint: Ma
 	_stand(holder, simple, job).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	if Daylight.neon and paint == null:
 		holder.add_child(StreetArt.car_glow())
+	elif Daylight.snowy and paint == null:
+		holder.add_child(SnowArt.contact())
 	return holder
 
 

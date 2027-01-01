@@ -11,7 +11,12 @@ const COURSES := [
 	{"id": "hangang", "name": "한강 도심길", "path": "res://config/courses/hangang_city.json", "note": "아스팔트 · 약 13km\n여의도에서 광화문, 동대문, 강남을 지나 잠실까지"},
 	{"id": "jeju", "name": "제주 숲길", "path": "res://config/courses/jeju_forest.json", "note": "흙 · 아스팔트 · 자갈\n유채꽃과 오름 사이의 굽이길"},
 	{"id": "coal", "name": "탄광 산길", "path": "res://config/courses/coal_mountain.json", "note": "자갈 · 좁은 아스팔트\n연속 급코너와 헤어핀"},
-	{"id": "neon", "name": "네온 밤거리", "path": "res://config/courses/neon_street.json", "note": "아스팔트 · 언제나 밤\n네온 간판이 늘어선 시내의 직각 코너", "skies": ["night", "rain_night"]},
+	{"id": "neon", "name": "네온 밤거리", "path": "res://config/courses/neon_street.json", "note": "아스팔트 · 언제나 밤\n네온 간판이 늘어선 시내의 직각 코너", "skies": {
+		"night": ["비 갠 밤", "비가 막 그쳤다. 젖은 길에 간판 불빛이 비치지만 미끄럽지는 않다."],
+		"rain_night": ["비 오는 밤", "빗속을 달린다. 길이 더 미끄럽고, 제한 시간을 조금 더 준다."]}},
+	{"id": "snow", "name": "설원 호숫길", "path": "res://config/courses/snow_lake.json", "note": "눈길 · 빙판 · 언제나 맑음\n노을 진 설원과 언 호수를 가로지르는 미끄러운 길", "skies": {
+		"day": ["해 질 녘", "해가 산 위에 걸렸다. 눈밭이 붉게 물들고 숲 그림자가 길을 가로지른다."],
+		"night": ["달밤", "달빛이 비친 눈길을 전조등으로 가르며 달린다."]}},
 ]
 ## 연습에서만 고를 수 있는 시험장.
 const GROUNDS := [
@@ -63,14 +68,16 @@ static func season_length() -> float:
 	return roundf(COURSES.reduce(func(sum: float, info: Dictionary) -> float: return sum + _road(info["id"])["finish"] - _road(info["id"])["start"], 0.0))
 
 
-## 이번 길의 하늘. 밤에만 달리는 길에서는 비가 오는지만 고른 대로 따른다.
+## 고른 하늘이 없는 길에서 대신할 하늘. 가까운 것부터 적는다.
+const INSTEAD := {"day": ["night"], "night": ["day"], "rain": ["rain_night", "day"], "rain_night": ["night"]}
+
+
+## 이번 길의 하늘. 밤이나 맑은 날에만 달리는 길에서는 고른 것에 가까운 하늘로 바꾼다.
 func pick_sky() -> String:
-	var skies: Array = place().get("skies", Daylight.NAMES.keys())
+	var skies: Array = place().get("skies", Daylight.NAMES).keys()
 	if sky == "any":
 		return skies.pick_random()
-	if sky in skies:
-		return sky
-	return "rain_night" if sky == "rain" else "night"
+	return ([sky] + INSTEAD[sky]).filter(func(id: String) -> bool: return id in skies)[0]
 
 
 func has_rivals() -> bool:

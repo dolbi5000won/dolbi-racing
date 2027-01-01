@@ -1,7 +1,7 @@
 # Dolbi Rally
 
 직접 즐기려고 만드는 고전 아케이드 랠리 게임. 판매하지 않는 개인 오락용이다. 전체 계획은 [docs/plan.md](docs/plan.md).
-지금은 4단계 **다듬기** 중이다. 메뉴에서 시작해 코스 6개를 잇는 챔피언십을 끝까지 달릴 수 있고,
+지금은 4단계 **다듬기** 중이다. 메뉴에서 시작해 코스 7개를 잇는 챔피언십을 끝까지 달릴 수 있고,
 타임어택(고스트), 연습, 드라이브가 있다. 차는 5대이며 자동·수동 변속을 고른다. 출발 전에 시간과 날씨도 고른다.
 
 ## 조작
@@ -32,6 +32,7 @@
 | 제주 숲길 | 흙 · 아스팔트 · 자갈 | 벚나무, 유채꽃밭, 돌하르방, 한라산 |
 | 탄광 산길 | 자갈 · 아스팔트 | 탄광 마을, 터널 |
 | 네온 밤거리 | 젖은 아스팔트 | 가게와 네온 간판, 전광판, 포장마차 거리와 야시장, 광화문·독립문·숭례문·첨성대, 남산서울타워 |
+| 설원 호숫길 (약 2.6km) | 눈 · 빙판 | 눈꽃마을, 전나무 숲, 황태 덕장, 얼음낚시 텐트가 놓인 언 호수, 눈 덮인 산줄기 |
 
 ## 시간과 날씨
 
@@ -41,6 +42,7 @@
 - 한강 도심길의 밤은 네온 밤거리처럼 가게와 네온 간판이 켜지고 젖은 길에 불빛이 비친다. 비가 오지 않으면 젖어 보여도 미끄럽지 않다.
 - 비가 오면 접지력이 떨어지고 제한 시간이 10% 늘어난다. 운전석에서는 와이퍼가 움직이고, 터널 안에서는 비가 그친다.
 - 네온 밤거리는 언제나 밤이다. 비 갠 밤과 비 오는 밤 가운데 고르고, 다른 길에서 고른 것은 그대로 남는다.
+- 설원 호숫길은 언제나 맑다. 해 질 녘과 달밤 가운데 고른다. 빙판은 눈길보다 더 미끄럽다.
 - 타임어택의 빗길 기록과 고스트는 맑은 날과 따로 남는다.
 
 ## 드라이브 모드
@@ -72,7 +74,7 @@
 4. 제한 시간은 `config/tuning.json`의 `time_margin`(개발자 구간 기록의 배수, 지금 1.25)으로 조정한다.
 
 시험 묶음 `chaos_*`는 마구잡이 조작 뒤에도 다시 달릴 수 있는지, `novice_*`는 서툰 운전자의 완주 여부,
-`robust`는 깨진 저장 파일과 창 전환, `sky`는 밤과 비, `neon`과 `night`는 네온 밤거리와 한강 도심길의 밤, `film`은 색보정과 번짐과 반사, `gate`는 숭례문의 크기와 자리, `drive_*`와 `rain_*`는 맑은 날과 빗길의 드라이브,
+`robust`는 깨진 저장 파일과 창 전환, `sky`는 밤과 비, `neon`과 `night`는 네온 밤거리와 한강 도심길의 밤, `snow`는 설원 호숫길의 호수·숲 그림자·전조등·바퀴 자국, `film`은 색보정과 번짐과 반사, `gate`는 숭례문의 크기와 자리, `drive_*`와 `rain_*`는 맑은 날과 빗길의 드라이브,
 `easy_*`와 `easyrain_*`는 서툰 사람의 드라이브를 본다.
 
 ## 구조
@@ -92,7 +94,7 @@
 - `scripts/rivals.gd` 상대 차량 14대
 - `scripts/world_builder.gd` 중심선에서 노면과 벽 생성
 - `scripts/course_scenery.gd` 갓길·가드레일·표지판 등 공통 풍경. `coast_scenery.gd`가 해안길, `city_scenery.gd`가
-  한강 도심길(밤에는 `city_night.gd`), `mountain_scenery.gd`가 단풍 고갯길·제주 숲길·탄광 산길을, `neon_scenery.gd`가 네온 밤거리를 맡는다. 랜드마크 자리는 맵을 열 때마다 바뀌고 R 재도전 때는 그대로다.
+  한강 도심길(밤에는 `city_night.gd`), `mountain_scenery.gd`가 단풍 고갯길·제주 숲길·탄광 산길을, `neon_scenery.gd`가 네온 밤거리를, `snow_scenery.gd`가 설원 호숫길을 맡는다. 랜드마크 자리는 맵을 열 때마다 바뀌고 R 재도전 때는 그대로다.
 - `scripts/daylight.gd` 코스별 하늘과 햇빛, 밤과 비. 세상을 만들기 전에 `Daylight.choose`로 고른다.
 - 네온 밤거리와 한강 도심길의 밤은 등불을 따로 세우지 않고, 벽과 바닥이 받는 빛을 세상을 만들 때 미리 셈해 정점에 적는다.
   `scripts/street_kit.gd`가 건물과 가게, 가로등을 짓고, `scripts/street_batch.gd`가 그 덩어리를, `scripts/street_art.gd`가 재질과 색 처리를 맡는다. 젖은 길에 비친 모습은 `scripts/street_mirror.gd`가 거리를 거꾸로 한 번 더 그려 만든다.
@@ -105,6 +107,8 @@
 - `scripts/seoul_landmarks.gd` 국회의사당·이순신 동상·동대문·DDP·강남역 등 한강 도심길에만 서는 것의 모양
 - `scripts/car_model.gd` 차 다섯 대의 모양과 도장. 38m보다 멀면 간단한 모양으로 바뀐다.
 - `scripts/flora.gd` 나무·풀·관중 모양. 가까우면 입체, 멀면 간단한 입체, 산비탈은 그림 한 장이다.
+- `scripts/snow_art.gd` 설원의 재질: 눈밭과 눈더미(투과광), 눌린 바퀴 자국, 빙판과 고무 자국, 차 밑 그늘, 전조등 빛줄기, 노을 하늘.
+  `scripts/forest_shade.gd`가 숲 그림자를, `scripts/lake_mirror.gd`가 호수에 비친 풍경을 찍는다. 무늬와 하늘은 `tools/bake_snow.gd`가 만든다.
 - `scripts/surface_art.gd` 노면·땅·물 재질. 무늬는 `assets/textures/`에 있고 `tools/bake_textures.gd`가 만든다. 외부 에셋을 쓰지 않는다.
 - `tools/showroom.gd` 다섯 차를 앞·뒤·옆에서 찍는다. `tools/profile.gd`는 요소를 하나씩 끄며 프레임 시간을 잰다.
 - `scripts/dev/autopilot.gd` 시험용 자동 운전
@@ -116,7 +120,7 @@
 `build/DolbiRally.exe -- --autopilot --map=coal --seed=8 --fps=60 --fullscreen --shot=C:/tmp/a.png --at=6,45`
 메뉴를 건너뛰고 자동으로 달리며 화면과 프레임 시간을 남긴다. 자동 운전 중에는 기록을 저장하지 않는다.
 
-- `--map=coast|autumn|hangang|jeju|coal|neon|loop|ground`, `--car=chadol|heukbeom|nalchi|sodam|maru`, `--manual`
+- `--map=coast|autumn|hangang|jeju|coal|neon|snow|loop|ground`, `--car=chadol|heukbeom|nalchi|sodam|maru`, `--manual`
 - `--sky=day|night|rain|rain_night` 시간과 날씨
 - `--drive` 드라이브 모드, `--view=chase|bumper|cockpit` 시점
 - `--solo` 타임어택, `--place=숫자` 출발 순위, `--seed=숫자` 랜드마크 배치 고정
